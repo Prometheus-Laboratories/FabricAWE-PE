@@ -242,7 +242,7 @@ public final class FabricNMS {
     }
 
     static Holder<Biome> biomeAt(LevelChunkSection section, int x, int y, int z) {
-        return section.getNoiseBiome(x, y, z);
+        return section.getBiome(x, y, z);
     }
 
     static PalettedContainer<Holder<Biome>> newBiomes(ServerLevel level) {
