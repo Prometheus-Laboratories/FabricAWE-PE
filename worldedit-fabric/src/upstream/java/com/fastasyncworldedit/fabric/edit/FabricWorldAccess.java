@@ -334,7 +334,7 @@ public final class FabricWorldAccess {
                         blockEntity == null ? null : blockEntity.saveWithFullMetadata(level.registryAccess()),
                         PositionDataRegistry.get(server).read(level, pos, state)));
             }
-            case BIOME -> new EditValue(chunk.getNoiseBiome(x >> 2, y >> 2, z >> 2)
+            case BIOME -> new EditValue(chunk.getBiome(x >> 2, y >> 2, z >> 2)
                     .unwrapKey().orElseThrow().identifier().toString(), null);
             default -> throw new UnsupportedOperationException("No reader registered for " + kind);
         };

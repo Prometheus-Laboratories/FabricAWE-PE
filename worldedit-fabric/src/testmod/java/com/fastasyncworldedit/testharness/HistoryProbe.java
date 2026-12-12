@@ -73,7 +73,7 @@ public final class HistoryProbe implements ModInitializer {
             }
             // biome x y z: the stored overworld cell, without BiomeManager's zoom.
             case "biome" -> {
-                var biome = server.overworld().getNoiseBiome(Integer.parseInt(words[1]) >> 2,
+                var biome = server.overworld().getBiome(Integer.parseInt(words[1]) >> 2,
                         Integer.parseInt(words[2]) >> 2, Integer.parseInt(words[3]) >> 2);
                 return GSON.toJson(Map.of("biome", biome.unwrapKey().orElseThrow().identifier().toString()));
             }

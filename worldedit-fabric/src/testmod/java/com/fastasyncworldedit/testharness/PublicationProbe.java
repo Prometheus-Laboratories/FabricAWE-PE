@@ -301,9 +301,9 @@ public final class PublicationProbe implements ModInitializer {
             case "wna-biome" -> {
                 var chunk = level.getChunkSource().getChunkNow(69, 65);
                 require(chunk != null, "WNA biome oracle requires loaded state");
-                require(chunk.getNoiseBiome(276, 28, 260).unwrapKey().orElseThrow().identifier().toString().equals("minecraft:desert"), "WNA target quart cell");
-                require(chunk.getNoiseBiome(277, 28, 260).unwrapKey().orElseThrow().identifier().toString().equals("minecraft:plains"), "WNA x neighbor quart cell");
-                require(chunk.getNoiseBiome(276, 28, 261).unwrapKey().orElseThrow().identifier().toString().equals("minecraft:plains"), "WNA z neighbor quart cell");
+                require(chunk.getBiome(276, 28, 260).unwrapKey().orElseThrow().identifier().toString().equals("minecraft:desert"), "WNA target quart cell");
+                require(chunk.getBiome(277, 28, 260).unwrapKey().orElseThrow().identifier().toString().equals("minecraft:plains"), "WNA x neighbor quart cell");
+                require(chunk.getBiome(276, 28, 261).unwrapKey().orElseThrow().identifier().toString().equals("minecraft:plains"), "WNA z neighbor quart cell");
                 return "{\"quartCells\":3}";
             }
             case "hold-commands" -> {
@@ -423,10 +423,10 @@ public final class PublicationProbe implements ModInitializer {
         require(chunk.getBlockTicks().hasScheduledTick(position(run.cx, 2048), Blocks.STONE), "Existing scheduled tick retained");
         if (run.kind.equals("biome")) {
             for (int x = 0; x < 4; x++) for (int z = 0; z < 4; z++) for (int y = 20; y < 24; y++) {
-                require(chunk.getNoiseBiome(run.cx * 4 + x, y, Z * 4 + z).unwrapKey().orElseThrow().identifier()
+                require(chunk.getBiome(run.cx * 4 + x, y, Z * 4 + z).unwrapKey().orElseThrow().identifier()
                         .toString().equals("minecraft:desert"), "Independent biome cell");
             }
-            require(chunk.getNoiseBiome(run.cx * 4, 24, Z * 4).unwrapKey().orElseThrow().identifier()
+            require(chunk.getBiome(run.cx * 4, 24, Z * 4).unwrapKey().orElseThrow().identifier()
                     .toString().equals("minecraft:plains"), "Unchanged biome section preserved");
         }
         if (run.kind.equals("light") || run.kind.equals("remove")) {

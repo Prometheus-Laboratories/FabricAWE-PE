@@ -117,9 +117,8 @@ public abstract class NativeDriverMixin {
                 faweTest$event(result);
             }
             case "command-tree" -> {
-                result.addProperty("visible", client.getConnection().getCommands().getRoot()
-                    .getChild(request.get("command").getAsString()) != null);
-                faweTest$event(result);
+                // 26.4 clients no longer keep a Brigadier command tree to inspect.
+                throw new UnsupportedOperationException("command-tree probe is unavailable on 26.4");
             }
             case "capture" -> {
                 if (!state.equals("world") && !state.equals("title")) {

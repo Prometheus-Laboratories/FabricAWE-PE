@@ -92,7 +92,7 @@ public class FabricCommandSender extends AbstractNonPlayerActor {
     public void print(Component component) {
         sendMessage(ComponentConverter.Serializer.fromJson(
             GsonComponentSerializer.INSTANCE.serialize(WorldEditText.format(component, getLocale())),
-            this.sender.registryAccess()
+            this.sender.getServer().registryAccess()
         ));
     }
 

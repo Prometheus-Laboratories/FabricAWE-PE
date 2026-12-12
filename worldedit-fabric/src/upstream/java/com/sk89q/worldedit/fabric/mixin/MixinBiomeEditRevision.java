@@ -13,7 +13,7 @@ import com.fastasyncworldedit.fabric.edit.ChunkRevision;
 @Mixin(ChunkAccess.class)
 public abstract class MixinBiomeEditRevision {
     // ProtoChunk generation is not a live committed-chunk mutation.
-    @Inject(method = "fillBiomesFromNoise", at = @At("HEAD"))
+    @Inject(method = "fillBiomes", at = @At("HEAD"))
     private void worldedit$biomeRevision(CallbackInfo callback) {
         if ((Object) this instanceof ChunkRevision revision) {
             revision.worldedit$advanceEditRevision();

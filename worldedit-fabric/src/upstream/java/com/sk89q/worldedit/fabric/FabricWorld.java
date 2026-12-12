@@ -470,7 +470,7 @@ public class FabricWorld extends AbstractWorld implements com.sk89q.worldedit.wo
 
     private BiomeType getBiomeInChunk(BlockVector3 position, ChunkAccess chunk) {
         return FabricAdapter.adapt(
-            chunk.getNoiseBiome(position.x() >> 2, position.y() >> 2, position.z() >> 2).value()
+            chunk.getBiome(position.x() >> 2, position.y() >> 2, position.z() >> 2).value()
         );
     }
 
@@ -586,8 +586,6 @@ public class FabricWorld extends AbstractWorld implements com.sk89q.worldedit.wo
                     originalWorld.dimensionTypeRegistration(),
                     originalWorld.getChunkSource().getGenerator()
                 ),
-                originalWorld.isDebug(),
-                originalWorld.getSeed(),
                 // No spawners are needed for this world.
                 ImmutableList.of(),
                 // This controls ticking, we don't need it so set it to false.
@@ -753,11 +751,11 @@ public class FabricWorld extends AbstractWorld implements com.sk89q.worldedit.wo
                 chunkManager.getGenerator(), chunkManager.getGenerator().getBiomeSource(),
                 chunkManager.randomState().createClimateSampler(SamplerContext.builder().enableCaches().build()),
                 chunkManager.randomState(),
-                world.getStructureTemplateManager(), world.getSeed(), chunkPos, 0, proxyLevel.level(),
+                world.getStructureTemplateManager(), world.getSeed(), chunkPos, proxyLevel.level(),
                 biome -> true
             );
 
-            if (!structureStart.isValid()) {
+            if (structureStart == null) {
                 return false;
             } else {
                 BoundingBox boundingBox = structureStart.getBoundingBox();

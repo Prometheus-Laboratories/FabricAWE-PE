@@ -146,8 +146,8 @@ public final class QueueContractProbe implements ModInitializer, EditIntegration
             case "biome" -> {
                 var chunk = server.overworld().getChunkSource().getChunkNow(65, 64);
                 require(chunk != null, "Biome oracle requires a loaded chunk");
-                return new Gson().toJson(Map.of("target", chunk.getNoiseBiome(261, 20, 258).unwrapKey().orElseThrow().identifier().toString(),
-                        "neighbor", chunk.getNoiseBiome(260, 20, 258).unwrapKey().orElseThrow().identifier().toString()));
+                return new Gson().toJson(Map.of("target", chunk.getBiome(261, 20, 258).unwrapKey().orElseThrow().identifier().toString(),
+                        "neighbor", chunk.getBiome(260, 20, 258).unwrapKey().orElseThrow().identifier().toString()));
             }
             case "status" -> { }
             default -> throw new IllegalArgumentException(args);

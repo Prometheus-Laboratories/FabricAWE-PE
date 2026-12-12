@@ -20,7 +20,9 @@
 package com.sk89q.worldedit.fabric;
 
 import me.lucko.fabric.api.permissions.v0.Permissions;
+import net.fabricmc.fabric.api.util.TriState;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 
 public interface FabricPermissionsProvider {
@@ -63,8 +65,19 @@ public interface FabricPermissionsProvider {
 
         @Override
         public boolean hasPermission(ServerPlayer player, String permission) {
-            return Permissions.getPermissionValue(player, permission)
+            return permissionValue(player, permission)
                 .orElseGet(() -> super.hasPermission(player, permission));
+        }
+
+        // shortcut: fabric-permissions-api 0.7.0's overloads name SharedSuggestionProvider, removed in 26.4,
+        // so javac can't resolve a direct call; call Permissions directly again once a 26.4 build exists.
+        private static TriState permissionValue(ServerPlayer player, String permission) {
+            try {
+                return (TriState) Permissions.class.getMethod("getPermissionValue", Entity.class, String.class)
+                    .invoke(null, player, permission);
+            } catch (ReflectiveOperationException | LinkageError e) {
+                return TriState.DEFAULT;
+            }
         }
 
         @Override

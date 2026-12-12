@@ -94,7 +94,7 @@ public final class FabricGetBlocks implements CoordinatedChunkGet {
                 light[section][index] = (byte) level.getBrightness(LightLayer.BLOCK, pos);
             }
             for (int index = 0; index < 64; index++) {
-                String id = chunk.getNoiseBiome((chunkX << 2) + (index & 3), (baseY >> 2) + (index >> 4),
+                String id = chunk.getBiome((chunkX << 2) + (index & 3), (baseY >> 2) + (index >> 4),
                         (chunkZ << 2) + ((index >> 2) & 3)).unwrapKey().orElseThrow().identifier().toString();
                 biomes[section][index] = java.util.Objects.requireNonNull(BiomeTypes.get(id), "Unmapped biome " + id);
             }
