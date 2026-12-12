@@ -347,18 +347,15 @@ public class FabricWorldEdit implements ModInitializer {
 
     private void initFawe() {
         if (Fawe.instance() != null) {
+            // singleplayer: each world opened in this JVM gets a new server thread
+            Fawe.instance().setMainThread();
             return;
         }
         try {
             Fawe.set(new FaweFabric(this));
             Fawe.setupInjector();
-            // Fabric does not yet provide a proper chunk getter for FAWE's queue.
-            // Disable fast placement and database-backed history to keep commands functional.
+            // shortcut: database-backed history is untested on Fabric, enable once verified in-game.
             Settings settings = Settings.settings();
-            Settings.LIMITS defaultLimit = settings.LIMITS.get("default");
-            if (defaultLimit != null) {
-                defaultLimit.FAST_PLACEMENT = false;
-            }
             settings.HISTORY.USE_DATABASE = false;
             settings.REGION_RESTRICTIONS = false;
         } catch (Exception e) {
