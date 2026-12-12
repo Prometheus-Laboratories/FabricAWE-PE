@@ -1,0 +1,53 @@
+name: Fabric release
+# Every push to any branch builds the Fabric jar and publishes it as a pre-release.
+on:
+  push:
+    branches: ['**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fabric-release-${{ github.ref }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Read the branch's Java version
+        id: java
+        run: echo "version=$(grep -oP 'JavaLanguageVersion.of\(\K[0-9]+' build-logic/src/main/kotlin/buildlogic.common.gradle.kts)" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ steps.java.outputs.version }}
+          cache: gradle
+
+      # The 26.x Ledger integration compiles against the LedgerPE fork, which is not published anywhere.
+      - name: Build LedgerPE into the local Maven cache
+        run: |
+          if grep -q '^ledger = ' gradle/libs.versions.toml; then
+            git clone --depth 1 -b rkc/replay-service https://github.com/Prometheus-Laboratories/LedgerPE "$RUNNER_TEMP/Ledger"
+            # Unset the run number so Ledger versions itself "+local", the version FAWE pins.
+            (cd "$RUNNER_TEMP/Ledger" && env -u GITHUB_RUN_NUMBER ./gradlew --no-daemon publishToMavenLocal)
+          fi
+
+      - name: Build
+        run: ./gradlew --no-daemon -PfabricOnly=true :worldedit-fabric:build -x test -x javadoc
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          short_sha="${GITHUB_SHA::7}"
+          tag="${BRANCH//\//-}-build.${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" worldedit-fabric/build/libs/*-dist.jar \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "$BRANCH build ${GITHUB_RUN_NUMBER} ($short_sha)" \
+            --notes "Automatic build of \`$BRANCH\` at $GITHUB_SHA. Not tested in-game."
