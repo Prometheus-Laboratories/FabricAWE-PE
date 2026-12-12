@@ -60,11 +60,15 @@ includeBuild("build-logic")
 
 include("worldedit-libs")
 
-listOf("1_20_2", "1_20_4", "1_20_5", "1_21", "1_21_4", "1_21_5", "1_21_6", "1_21_9", "1_21_11").forEach {
-    include("worldedit-bukkit:adapters:adapter-$it")
+val fabricOnly = providers.gradleProperty("fabricOnly").map(String::toBoolean).getOrElse(false)
+if (!fabricOnly) {
+    listOf("1_20_2", "1_20_4", "1_20_5", "1_21", "1_21_4", "1_21_5", "1_21_6", "1_21_9", "1_21_11").forEach {
+        include("worldedit-bukkit:adapters:adapter-$it")
+    }
 }
 
-listOf("bukkit", "core", "fabric", "cli").forEach {
+val platforms = if (fabricOnly) listOf("core", "fabric") else listOf("bukkit", "core", "fabric", "cli")
+platforms.forEach {
     include("worldedit-libs:$it")
     include("worldedit-$it")
 }
