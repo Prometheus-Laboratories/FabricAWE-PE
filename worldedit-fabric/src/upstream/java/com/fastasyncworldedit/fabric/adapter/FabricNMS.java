@@ -416,14 +416,6 @@ public final class FabricNMS {
     }
 
     static void sendChunk(IntPair pair, ServerLevel level, int chunkX, int chunkZ) {
-        ChunkHolder holder = level.getChunkSource().chunkMap.getVisibleChunkIfPresent(ChunkPos.asLong(chunkX, chunkZ));
-        if (holder == null) {
-            return;
-        }
-        LevelChunk levelChunk = holder.getTickingChunk();
-        if (levelChunk == null) {
-            return;
-        }
         StampLockHolder lockHolder = new StampLockHolder();
         ConcurrentHashMap<IntPair, ChunkSendLock> chunks = sendingChunks(level);
         chunks.compute(pair, (k, lock) -> {
@@ -443,6 +435,11 @@ public final class FabricNMS {
         }
         level.getServer().execute(() -> {
             try {
+                // getChunkNow, not ChunkHolder.getTickingChunk: C2ME's no-tick view distance leaves visible chunks non-ticking
+                LevelChunk levelChunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
+                if (levelChunk == null) {
+                    return;
+                }
                 ClientboundLevelChunkWithLightPacket packet =
                         new ClientboundLevelChunkWithLightPacket(levelChunk, level.getLightEngine(), null, null);
                 level.getChunkSource().chunkMap.getPlayers(levelChunk.getPos(), false)
