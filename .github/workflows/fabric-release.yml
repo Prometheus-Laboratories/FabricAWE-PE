@@ -1,5 +1,7 @@
 name: Fabric release
-# Every push to any branch builds the Fabric jar and publishes it as a pre-release.
+# Every push to any branch builds the Fabric jar and publishes:
+#  - a numbered pre-release "<branch>-build.<run>" (kept as history), and
+#  - a rolling "<branch>-latest" pre-release that always holds the newest jar for that branch.
 on:
   push:
     branches: ['**']
@@ -17,37 +19,45 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Read the branch's Java version
-        id: java
-        run: echo "version=$(grep -oP 'JavaLanguageVersion.of\(\K[0-9]+' build-logic/src/main/kotlin/buildlogic.common.gradle.kts)" >> "$GITHUB_OUTPUT"
+      - name: Read the branch's Java and Minecraft versions
+        id: ver
+        run: |
+          echo "java=$(grep -oP 'JavaLanguageVersion.of\(\K[0-9]+' build-logic/src/main/kotlin/buildlogic.common.gradle.kts)" >> "$GITHUB_OUTPUT"
+          echo "mc=$(grep -oP '^fabric-minecraft = "\K[^"]+' gradle/libs.versions.toml)" >> "$GITHUB_OUTPUT"
 
       - name: Setup Java
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: ${{ steps.java.outputs.version }}
+          java-version: ${{ steps.ver.outputs.java }}
           cache: gradle
-
-      # The 26.x Ledger integration compiles against the LedgerPE fork, which is not published anywhere.
-      - name: Build LedgerPE into the local Maven cache
-        run: |
-          if grep -q '^ledger = ' gradle/libs.versions.toml; then
-            git clone --depth 1 -b rkc/replay-service https://github.com/Prometheus-Laboratories/LedgerPE "$RUNNER_TEMP/Ledger"
-            # Unset the run number so Ledger versions itself "+local", the version FAWE pins.
-            (cd "$RUNNER_TEMP/Ledger" && env -u GITHUB_RUN_NUMBER ./gradlew --no-daemon publishToMavenLocal)
-          fi
 
       - name: Build
         run: ./gradlew --no-daemon -PfabricOnly=true :worldedit-fabric:build -x test -x javadoc
 
-      - name: Publish release
+      - name: Publish releases
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.ref_name }}
+          MC: ${{ steps.ver.outputs.mc }}
         run: |
           short_sha="${GITHUB_SHA::7}"
-          tag="${BRANCH//\//-}-build.${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" worldedit-fabric/build/libs/*-dist.jar \
-            --target "$GITHUB_SHA" --prerelease \
-            --title "$BRANCH build ${GITHUB_RUN_NUMBER} ($short_sha)" \
-            --notes "Automatic build of \`$BRANCH\` at $GITHUB_SHA. Not tested in-game."
+          date="$(date -u +%Y-%m-%d)"
+          safe_branch="${BRANCH//\//-}"
+          subject="$(git log -1 --format=%s)"
+          notes="Minecraft **$MC** · branch \`$BRANCH\` · build #${GITHUB_RUN_NUMBER} · $date
+          Commit: $GITHUB_SHA — $subject
+
+          Automatic build, not tested in-game."
+
+          gh release create "${safe_branch}-build.${GITHUB_RUN_NUMBER}" worldedit-fabric/build/libs/*-dist.jar \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "[MC $MC] $BRANCH · build #${GITHUB_RUN_NUMBER} · $date ($short_sha)" \
+            --notes "$notes"
+
+          # Rolling per-branch release: replace it so it always points at this build.
+          gh release delete "${safe_branch}-latest" --cleanup-tag --yes || true
+          gh release create "${safe_branch}-latest" worldedit-fabric/build/libs/*-dist.jar \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "[MC $MC] $BRANCH · LATEST (build #${GITHUB_RUN_NUMBER}, $date)" \
+            --notes "$notes"
