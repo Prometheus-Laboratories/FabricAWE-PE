@@ -776,18 +776,11 @@ public final class PlatformCommandManager {
             if (context instanceof MemoizingValueAccess) {
                 context = ((MemoizingValueAccess) context).snapshotMemory();
             }
-            EditSession editSession = context.injectedValue(Key.of(EditSession.class)).orElse(null);
-            if (editSession == null) {
-                // Some execution paths keep the edit session only in Request, not in injected values.
-                editSession = Request.request().getEditSession();
-            }
-            LOGGER.debug(
-                    "[FAWE-FABRIC-DEBUG] command-finalize actor={} eventHasSession={} injectedOrRequestSession={}",
-                    actor.getUniqueId(), event.getSession() != null, editSession != null
-            );
+            Optional<EditSession> editSessionOpt = context.injectedValue(Key.of(EditSession.class));
 
             // Require null CommandEvent#getSession as it means the editsession is being handled somewhere else.
-            if (editSession != null && event.getSession() == null) {
+            if (editSessionOpt.isPresent() && event.getSession() == null) {
+                EditSession editSession = editSessionOpt.get();
                 editSession.close();
                 session.remember(editSession);
 

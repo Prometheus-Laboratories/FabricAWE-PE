@@ -26,21 +26,12 @@ public class RelightProcessor implements IBatchProcessor {
         if (Settings.settings().LIGHTING.MODE == 2) {
             relighter.addChunk(chunk.getX(), chunk.getZ(), null, chunk.getBitMask());
         } else if (Settings.settings().LIGHTING.MODE == 1) {
-            int minSection = get.getMinSectionPosition();
-            int maxSection = get.getMaxSectionPosition();
-            int sectionSpan = Math.max(0, maxSection - minSection + 1);
-            if (sectionSpan == 0) {
-                return set;
-            }
-            byte[] fix = new byte[sectionSpan];
+            byte[] fix = new byte[get.getSectionCount()];
             boolean relight = false;
-            for (int i = maxSection; i >= minSection; i--) {
-                int index = i - minSection;
-                if (index < 0 || index >= fix.length) {
-                    continue;
-                }
+            for (int i = get.getMaxSectionPosition(); i >= get.getMinSectionPosition(); i--) {
                 if (!set.hasSection(i)) {
-                    fix[index] = Relighter.SkipReason.AIR;
+                    // Array index cannot be < 0 so "add" the min
+                    fix[i - get.getMinSectionPosition()] = Relighter.SkipReason.AIR;
                     continue;
                 }
                 relight = true;
