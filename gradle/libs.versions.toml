@@ -8,9 +8,9 @@ gson = "2.11.0"
 snakeyaml = "2.2"
 
 # Fabric
-fabric-api = "0.165.0+26.3"
+fabric-api = "0.161.1+26.2"
 fabric-loader = "0.19.5"
-fabric-minecraft = "26.3"
+fabric-minecraft = "26.2"
 fabric-permissions-api = "0.7.0"
 
 # Minimum versions we apply to make dependencies support newer Java
@@ -128,8 +128,8 @@ errorprone-annotations = { group = "com.google.errorprone", name = "error_prone_
 
 autoService = { group = "com.google.auto.service", name = "auto-service", version.ref = "autoService" }
 
-cuiProtocol-fabric = { group = "org.enginehub.worldeditcui-protocol", name = "worldeditcui-protocol-fabric-mc26.3", version.ref = "cuiProtocol" }
-cuiProtocol-common = { group = "org.enginehub.worldeditcui-protocol", name = "worldeditcui-protocol-common-mc26.3", version.ref = "cuiProtocol" }
+cuiProtocol-fabric = { group = "org.enginehub.worldeditcui-protocol", name = "worldeditcui-protocol-fabric-mc26.2", version.ref = "cuiProtocol" }
+cuiProtocol-common = { group = "org.enginehub.worldeditcui-protocol", name = "worldeditcui-protocol-common-mc26.2", version.ref = "cuiProtocol" }
 
 linBus-bom = { group = "org.enginehub.lin-bus", name = "lin-bus-bom", version.ref = "linbus" }
 linBus-common = { group = "org.enginehub.lin-bus", name = "lin-bus-common" }
