@@ -323,9 +323,17 @@ public final class FabricNMS {
         section.tickingBlockCount = 0;
     }
 
+    // Same as upstream FAWE on Paper: with no ThreadingDetector there is nothing to wrap, so hand out a private lock.
+    private static final ThreadLocal<DelegateSemaphore> NO_DETECTOR_LOCK =
+            ThreadLocal.withInitial(() -> new DelegateSemaphore(1, null));
+
     static DelegateSemaphore applyLock(LevelChunkSection section) {
         synchronized (section) {
             ThreadingDetector detector = section.getStates().threadingDetector;
+            // Lithium/C2ME and similar mods remove PalettedContainer's ThreadingDetector
+            if (detector == null) {
+                return NO_DETECTOR_LOCK.get();
+            }
             synchronized (detector) {
                 Semaphore current = detector.lock;
                 if (current instanceof DelegateSemaphore delegate) {
