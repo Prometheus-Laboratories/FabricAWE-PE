@@ -31,7 +31,7 @@ public class FabricTaskManager extends TaskManager {
     public FabricTaskManager(Supplier<MinecraftServer> serverSupplier) {
         this.serverSupplier = serverSupplier;
         ServerTickEvents.END_SERVER_TICK.register(this::tick);
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> shutdown());
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> dropOneShotTasks());
     }
 
     @Override
@@ -87,6 +87,18 @@ public class FabricTaskManager extends TaskManager {
         if (scheduled != null) {
             scheduled.cancelled = true;
         }
+    }
+
+    // Singleplayer reopens worlds in the same JVM and FAWE's QueueHandler registers its repeating task only once,
+    // so a server stop drops one-shot work but keeps repeating tasks for the next server.
+    private synchronized void dropOneShotTasks() {
+        tasks.values().removeIf(task -> {
+            if (task.interval != 0) {
+                return false;
+            }
+            task.cancelled = true;
+            return true;
+        });
     }
 
     /** Cancels pending work without waiting for workers on the server thread. */
