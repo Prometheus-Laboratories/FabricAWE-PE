@@ -676,7 +676,6 @@ public class FabricGetBlocks extends AbstractFabricGetBlocks<ServerLevel, LevelC
             if (bitMask == 0 && biomes == null && !lightUpdate) {
                 callback = null;
             } else {
-                int finalMask = bitMask != 0 ? bitMask : lightUpdate ? set.getBitMask() : 0;
                 syncTasks.add(() -> {
                     // Set Modified
                     nmsChunk.setLightCorrect(true);
@@ -684,11 +683,8 @@ public class FabricGetBlocks extends AbstractFabricGetBlocks<ServerLevel, LevelC
                 });
                 callback = () -> {
                     // send to player
-                    if (!set
-                            .getSideEffectSet()
-                            .shouldApply(SideEffect.LIGHTING) || !Settings.settings().LIGHTING.DELAY_PACKET_SENDING || finalMask == 0 && biomes != null) {
-                        this.send();
-                    }
+                    // always send now: the relighter resends after relighting, but may never get this chunk
+                    this.send();
                     if (finalizer != null) {
                         finalizer.run();
                     }
