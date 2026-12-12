@@ -633,16 +633,6 @@ public class LocalSession implements TextureHolder {
     }
     //FAWE end
 
-    private static boolean shouldForceWna(@Nullable World world) {
-        if (world == null) {
-            return false;
-        }
-        World unwrapped = WorldWrapper.unwrap(world);
-        String worldClass = world.getClass().getName();
-        String unwrappedClass = unwrapped.getClass().getName();
-        return worldClass.contains(".fabric.") || unwrappedClass.contains(".fabric.");
-    }
-
     /**
      * Performs an undo.
      *
@@ -657,14 +647,12 @@ public class LocalSession implements TextureHolder {
         if (world == null) {
             throw new MissingWorldException();
         }
-        boolean forceWna = shouldForceWna(world);
         LOGGER.debug(
-                "[FAWE-FABRIC-DEBUG] undo-start actor={} world={} worldClass={} unwrappedClass={} forceWna={} historySize={} historyNegative={} historyIndex={}",
+                "[FAWE-FABRIC-DEBUG] undo-start actor={} world={} worldClass={} unwrappedClass={} historySize={} historyNegative={} historyIndex={}",
                 actor.getUniqueId(),
                 world.getNameUnsafe(),
                 world.getClass().getName(),
                 WorldWrapper.unwrap(world).getClass().getName(),
-                forceWna,
                 history.size(),
                 getHistoryNegativeIndex(),
                 getHistoryIndex()
@@ -682,9 +670,6 @@ public class LocalSession implements TextureHolder {
                     .fastMode(false)
                     .limitUnprocessed(actor)
                     .actor(actor);
-            if (forceWna) {
-                builder.forceWNA();
-            }
             if (actor instanceof Player) {
                 builder = builder.blockBag(getBlockBag((Player) actor));
             }
@@ -722,7 +707,6 @@ public class LocalSession implements TextureHolder {
         if (world == null) {
             throw new MissingWorldException();
         }
-        boolean forceWna = shouldForceWna(world);
         loadSessionHistoryFromDisk(actor.getUniqueId(), world);
         if (getHistoryNegativeIndex() > 0) {
             setDirty();
@@ -734,9 +718,6 @@ public class LocalSession implements TextureHolder {
                     .fastMode(false)
                     .limitUnprocessed(actor)
                     .actor(actor);
-            if (forceWna) {
-                builder.forceWNA();
-            }
             if (actor instanceof Player) {
                 builder = builder.blockBag(getBlockBag((Player) actor));
             }
@@ -1812,9 +1793,6 @@ public class LocalSession implements TextureHolder {
                 Settings.settings().HISTORY.USE_DISK,
                 actor != null ? actor.getUniqueId() : Identifiable.CONSOLE
         );
-        if (shouldForceWna(world)) {
-            builder.forceWNA();
-        }
         if (!this.fastMode) {
             builder.setSideEffectSet(this.sideEffectSet);
         }
