@@ -8,11 +8,11 @@ gson = "2.11.0"
 snakeyaml = "2.2"
 
 # Fabric
-fabric-api = "0.165.0+26.3"
+fabric-api = "0.161.1+26.2"
 fabric-loader = "0.19.5"
-fabric-minecraft = "26.3"
+fabric-minecraft = "26.2"
 fabric-permissions-api = "0.7.0"
-opac = "fabric-26.3-0.33.0"
+opac = "fabric-26.2-0.34.1"
 # RKC Ledger fork with the producer batch API (rkc/forks/Ledger, branch rkc/producer-batches).
 ledger = "1.3.25-rkc.2+local"
 
@@ -133,8 +133,8 @@ errorprone-annotations = { group = "com.google.errorprone", name = "error_prone_
 
 autoService = { group = "com.google.auto.service", name = "auto-service", version.ref = "autoService" }
 
-cuiProtocol-fabric = { group = "org.enginehub.worldeditcui-protocol", name = "worldeditcui-protocol-fabric-mc26.3", version.ref = "cuiProtocol" }
-cuiProtocol-common = { group = "org.enginehub.worldeditcui-protocol", name = "worldeditcui-protocol-common-mc26.3", version.ref = "cuiProtocol" }
+cuiProtocol-fabric = { group = "org.enginehub.worldeditcui-protocol", name = "worldeditcui-protocol-fabric-mc26.2", version.ref = "cuiProtocol" }
+cuiProtocol-common = { group = "org.enginehub.worldeditcui-protocol", name = "worldeditcui-protocol-common-mc26.2", version.ref = "cuiProtocol" }
 
 linBus-bom = { group = "org.enginehub.lin-bus", name = "lin-bus-bom", version.ref = "linbus" }
 linBus-common = { group = "org.enginehub.lin-bus", name = "lin-bus-common" }

@@ -109,9 +109,8 @@ import net.minecraft.world.level.chunk.ChunkSource;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.dimension.LevelStem;
-import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.saveddata.WeatherData;
-import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
@@ -660,7 +659,7 @@ public class FabricWorld extends AbstractWorld implements com.sk89q.worldedit.wo
     }
 
     @Nullable
-    private static ResourceKey<Feature> createTreeFeatureGenerator(TreeType type) {
+    private static ResourceKey<ConfiguredFeature<?, ?>> createTreeFeatureGenerator(TreeType type) {
         return switch (type) {
             // Based off of the SaplingGenerator class, as well as uses of DefaultBiomeFeatures fields
             case TREE -> TreeFeatures.OAK;
@@ -695,8 +694,8 @@ public class FabricWorld extends AbstractWorld implements com.sk89q.worldedit.wo
     @Override
     public boolean generateTree(TreeType type, EditSession editSession, BlockVector3 position) throws MaxChangedBlocksException {
         ServerLevel world = (ServerLevel) getWorld();
-        Feature generator = Optional.ofNullable(createTreeFeatureGenerator(type))
-            .map(k -> world.registryAccess().lookupOrThrow(Registries.FEATURE).getValue(k))
+        ConfiguredFeature<?, ?> generator = Optional.ofNullable(createTreeFeatureGenerator(type))
+            .map(k -> world.registryAccess().lookupOrThrow(Registries.CONFIGURED_FEATURE).getValue(k))
             .orElse(null);
         ServerChunkCache chunkManager = world.getChunkSource();
         if (type == TreeType.CHORUS_PLANT) {
@@ -724,7 +723,7 @@ public class FabricWorld extends AbstractWorld implements com.sk89q.worldedit.wo
 
     public boolean generateFeature(ConfiguredFeatureType type, EditSession editSession, BlockVector3 position) {
         ServerLevel world = (ServerLevel) getWorld();
-        Feature feature = world.registryAccess().lookupOrThrow(Registries.FEATURE).getValue(Identifier.tryParse(type.id()));
+        ConfiguredFeature<?, ?> feature = world.registryAccess().lookupOrThrow(Registries.CONFIGURED_FEATURE).getValue(Identifier.tryParse(type.id()));
         ServerChunkCache chunkManager = world.getChunkSource();
         try (FabricServerLevelDelegateProxy.LevelAndProxy proxyLevel = FabricServerLevelDelegateProxy.newInstance(editSession, world)) {
             return feature != null && feature.place(
@@ -751,9 +750,8 @@ public class FabricWorld extends AbstractWorld implements com.sk89q.worldedit.wo
             StructureStart structureStart = structure.generate(
                 structureRegistry.wrapAsHolder(structure), world.dimension(), world.registryAccess(),
                 chunkManager.getGenerator(), chunkManager.getGenerator().getBiomeSource(),
-                chunkManager.randomState().createClimateSampler(SamplerContext.builder().enableCaches().build()),
                 chunkManager.randomState(),
-                world.getStructureTemplateManager(), world.getSeed(), chunkPos, 0, proxyLevel.level(),
+                world.getStructureManager(), world.getSeed(), chunkPos, 0, proxyLevel.level(),
                 biome -> true
             );
 

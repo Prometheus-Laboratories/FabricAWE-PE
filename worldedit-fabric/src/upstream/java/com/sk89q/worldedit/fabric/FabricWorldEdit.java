@@ -51,6 +51,7 @@ import com.sk89q.worldedit.world.generation.ConfiguredFeatureType;
 import com.sk89q.worldedit.world.generation.StructureType;
 import com.sk89q.worldedit.world.generation.TreeType;
 import net.minecraft.world.level.levelgen.feature.TreeFeature;
+import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
 import net.minecraft.world.level.levelgen.feature.FallenTreeFeature;
 import net.minecraft.world.level.levelgen.feature.CoralTreeFeature;
 import com.sk89q.worldedit.world.item.ItemCategory;
@@ -292,7 +293,7 @@ public class FabricWorldEdit implements ModInitializer {
             }
         });
         // Features
-        for (Identifier name : server.registryAccess().lookupOrThrow(Registries.FEATURE).keySet()) {
+        for (Identifier name : server.registryAccess().lookupOrThrow(Registries.CONFIGURED_FEATURE).keySet()) {
             String key = name.toString();
             if (ConfiguredFeatureType.REGISTRY.get(key) == null) {
                 ConfiguredFeatureType.REGISTRY.register(key, new ConfiguredFeatureType(key));
@@ -307,7 +308,7 @@ public class FabricWorldEdit implements ModInitializer {
         }
         var placedFeatures = server.registryAccess().lookupOrThrow(Registries.PLACED_FEATURE);
         for (Identifier name : placedFeatures.keySet()) {
-            var feature = placedFeatures.getValue(name).feature().value();
+            var feature = placedFeatures.getValue(name).feature().value().feature();
             if (feature instanceof TreeFeature || feature instanceof FallenTreeFeature
                     || feature instanceof CoralTreeFeature) {
                 String key = name.toString();

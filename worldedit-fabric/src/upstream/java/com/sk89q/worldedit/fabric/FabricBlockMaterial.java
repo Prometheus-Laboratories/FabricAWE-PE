@@ -66,18 +66,18 @@ public class FabricBlockMaterial extends PassthroughBlockMaterial {
 
     @Override
     public boolean isFragileWhenPushed() {
-        return block.getPistonPushReaction() == PushReaction.POPPED;
+        return block.getPistonPushReaction() == PushReaction.DESTROY;
     }
 
     @Override
     public boolean isUnpushable() {
-        return block.getPistonPushReaction() == PushReaction.IMMOVEABLE;
+        return block.getPistonPushReaction() == PushReaction.BLOCK;
     }
 
     @Override
     @SuppressWarnings("deprecation")
     public boolean isMovementBlocker() {
-        return block.isSolid();
+        return block.blocksMotion();
     }
 
     @Override
