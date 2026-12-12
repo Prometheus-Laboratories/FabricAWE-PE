@@ -1,0 +1,496 @@
+package com.fastasyncworldedit.fabric.adapter;
+
+import com.fastasyncworldedit.core.Fawe;
+import com.fastasyncworldedit.core.FaweCache;
+import com.fastasyncworldedit.core.math.BitArrayUnstretched;
+import com.fastasyncworldedit.core.math.IntPair;
+import com.fastasyncworldedit.core.nbt.FaweCompoundTag;
+import com.fastasyncworldedit.core.util.MathMan;
+import com.fastasyncworldedit.core.util.ReflectionUtils;
+import com.fastasyncworldedit.core.util.TaskManager;
+import com.sk89q.worldedit.fabric.FabricAdapter;
+import com.sk89q.worldedit.fabric.internal.NBTConverter;
+import com.sk89q.worldedit.internal.util.LogManagerCompat;
+import com.sk89q.worldedit.world.biome.BiomeType;
+import com.sk89q.worldedit.world.biome.BiomeTypes;
+import com.sk89q.worldedit.world.block.BlockTypesCache;
+import net.minecraft.core.Holder;
+import net.minecraft.core.IdMap;
+import net.minecraft.core.Registry;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ChunkHolder;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.util.ThreadingDetector;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.chunk.PalettedContainer;
+import net.minecraft.world.level.chunk.PalettedContainerRO;
+import net.minecraft.world.level.chunk.Strategy;
+import net.minecraft.world.level.entity.EntitySection;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import org.apache.logging.log4j.Logger;
+import org.enginehub.linbus.tree.LinCompoundTag;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.WeakHashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.locks.StampedLock;
+import java.util.function.IntFunction;
+import java.util.stream.LongStream;
+
+/**
+ * Minecraft-version-specific helpers for {@link FabricGetBlocks}. Ported from FAWE's PaperweightPlatformAdapter and NMSAdapter
+ * (Spigot code paths), using the access widener instead of reflection.
+ */
+public final class FabricNMS {
+
+    private static final Logger LOGGER = LogManagerCompat.getLogger();
+
+    private FabricNMS() {
+    }
+
+    // ---- Block state <-> FAWE ordinal mapping ----
+
+    private static volatile boolean initialised;
+    private static int[] ibdToOrdinal;
+    private static int[] ordinalToIbdID;
+    private static BlockState[] ordinalToState;
+
+    private static void ensureInit() {
+        if (initialised) {
+            return;
+        }
+        synchronized (FabricNMS.class) {
+            if (initialised) {
+                return;
+            }
+            int[] toOrdinal = new int[Block.BLOCK_STATE_REGISTRY.size()];
+            int[] toId = new int[BlockTypesCache.states.length];
+            BlockState[] toState = new BlockState[BlockTypesCache.states.length];
+            BlockState air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+            Arrays.fill(toState, air);
+            Arrays.fill(toId, Block.BLOCK_STATE_REGISTRY.getId(air));
+            for (BlockState state : Block.BLOCK_STATE_REGISTRY) {
+                int id = Block.BLOCK_STATE_REGISTRY.getId(state);
+                char ordinal = FabricAdapter.adapt(state).getOrdinalChar();
+                toOrdinal[id] = ordinal;
+                toId[ordinal] = id;
+                toState[ordinal] = state;
+            }
+            ibdToOrdinal = toOrdinal;
+            ordinalToIbdID = toId;
+            ordinalToState = toState;
+            initialised = true;
+        }
+    }
+
+    public static char adaptToChar(BlockState state) {
+        ensureInit();
+        int id = Block.BLOCK_STATE_REGISTRY.getId(state);
+        if (id < 0 || id >= ibdToOrdinal.length) {
+            return BlockTypesCache.ReservedIDs.AIR;
+        }
+        return (char) ibdToOrdinal[id];
+    }
+
+    public static BlockState ordinalToState(int ordinal) {
+        ensureInit();
+        return ordinalToState[ordinal];
+    }
+
+    public static void mapFromGlobalPalette(char[] data) {
+        ensureInit();
+        for (int i = 0; i < 4096; i++) {
+            data[i] = (char) ibdToOrdinal[data[i]];
+        }
+    }
+
+    public static void mapWithPalette(char[] data, char[] paletteToOrdinal) {
+        for (int i = 0; i < 4096; i++) {
+            data[i] = paletteToOrdinal[data[i]];
+        }
+    }
+
+    // ---- Palette creation (NMSAdapter) ----
+
+    static int createPalette(
+            int[] blockToPalette, int[] paletteToBlock, int[] blocksCopy, char[] set
+    ) {
+        int numPaletteEntries = 0;
+        for (int i = 0; i < 4096; i++) {
+            int ordinal = Math.max(set[i], BlockTypesCache.ReservedIDs.AIR);
+            if (blockToPalette[ordinal] == Integer.MAX_VALUE) {
+                blockToPalette[ordinal] = numPaletteEntries;
+                paletteToBlock[numPaletteEntries] = ordinal;
+                numPaletteEntries++;
+            }
+        }
+        mapPalette(blockToPalette, blocksCopy, set);
+        return numPaletteEntries;
+    }
+
+    static int createPalette(
+            int layer, int[] blockToPalette, int[] paletteToBlock, int[] blocksCopy, IntFunction<char[]> get, char[] set
+    ) {
+        int numPaletteEntries = 0;
+        char[] getArr = null;
+        for (int i = 0; i < 4096; i++) {
+            char ordinal = set[i];
+            if (ordinal == BlockTypesCache.ReservedIDs.__RESERVED__) {
+                if (getArr == null) {
+                    getArr = get.apply(layer);
+                }
+                ordinal = getArr[i];
+                // written back so the cached GET chunk is updated with the real block
+                set[i] = (char) Math.max(ordinal, BlockTypesCache.ReservedIDs.AIR);
+            }
+            if (blockToPalette[ordinal] == Integer.MAX_VALUE) {
+                blockToPalette[ordinal] = numPaletteEntries;
+                paletteToBlock[numPaletteEntries] = ordinal;
+                numPaletteEntries++;
+            }
+        }
+        mapPalette(blockToPalette, blocksCopy, set);
+        return numPaletteEntries;
+    }
+
+    private static void mapPalette(int[] blockToPalette, int[] blocksCopy, char[] set) {
+        int oldVal = blockToPalette[BlockTypesCache.ReservedIDs.__RESERVED__];
+        blockToPalette[BlockTypesCache.ReservedIDs.__RESERVED__] = blockToPalette[BlockTypesCache.ReservedIDs.AIR];
+        for (int i = 0; i < 4096; i++) {
+            blocksCopy[i] = blockToPalette[set[i]];
+        }
+        blockToPalette[BlockTypesCache.ReservedIDs.__RESERVED__] = oldVal;
+    }
+
+    static LevelChunkSection newChunkSection(
+            int layer,
+            @Nullable IntFunction<char[]> get,
+            char[] set,
+            ServerLevel level,
+            @Nullable PalettedContainer<Holder<Biome>> biomes
+    ) {
+        final int[] blockToPalette = FaweCache.INSTANCE.BLOCK_TO_PALETTE.get();
+        final int[] paletteToBlock = FaweCache.INSTANCE.PALETTE_TO_BLOCK.get();
+        final long[] blockStates = FaweCache.INSTANCE.BLOCK_STATES.get();
+        final int[] blocksCopy = FaweCache.INSTANCE.SECTION_BLOCKS.get();
+        try {
+            int numPalette = get == null
+                    ? createPalette(blockToPalette, paletteToBlock, blocksCopy, set)
+                    : createPalette(layer, blockToPalette, paletteToBlock, blocksCopy, get, set);
+
+            LongStream bits = null;
+            if (numPalette != 1) {
+                int bitsPerEntry = Math.max(4, Mth.ceillog2(numPalette));
+                final int blockBitArrayEnd = MathMan.longArrayLength(bitsPerEntry, 4096);
+                new BitArrayUnstretched(bitsPerEntry, 4096, blockStates).fromRaw(blocksCopy);
+                bits = Arrays.stream(blockStates, 0, blockBitArrayEnd);
+            }
+            List<BlockState> palette = new ArrayList<>(numPalette);
+            for (int i = 0; i < numPalette; i++) {
+                palette.add(ordinalToState(paletteToBlock[i]));
+            }
+            var packed = new PalettedContainerRO.PackedData<>(palette, Optional.ofNullable(bits));
+            PalettedContainer<BlockState> states = PalettedContainer.unpack(level.palettedContainerFactory().blockStatesStrategy(), packed).getOrThrow();
+            if (biomes == null) {
+                biomes = newBiomes(level);
+            }
+            return new LevelChunkSection(states, biomes);
+        } finally {
+            Arrays.fill(blockToPalette, Integer.MAX_VALUE);
+            Arrays.fill(paletteToBlock, Integer.MAX_VALUE);
+            Arrays.fill(blockStates, 0);
+            Arrays.fill(blocksCopy, 0);
+        }
+    }
+
+    // ---- Version-specific accessors (the only Minecraft API differences between branches live here) ----
+
+    static int minY(ServerLevel level) {
+        return level.getMinY();
+    }
+
+    static int maxY(ServerLevel level) {
+        return level.getMaxY();
+    }
+
+    static Registry<Biome> biomeRegistry(ServerLevel level) {
+        return level.registryAccess().lookupOrThrow(Registries.BIOME);
+    }
+
+    static Holder<Biome> biomeAt(LevelChunkSection section, int x, int y, int z) {
+        return section.getNoiseBiome(x, y, z);
+    }
+
+    static PalettedContainer<Holder<Biome>> newBiomes(ServerLevel level) {
+        return level.palettedContainerFactory().createForBiomes();
+    }
+
+    static void markUnsaved(LevelChunk chunk) {
+        chunk.markUnsaved();
+    }
+
+    @Nullable
+    static EntityType<?> entityType(ServerLevel level, String id) {
+        return level.registryAccess().lookupOrThrow(Registries.ENTITY_TYPE).getOptional(Identifier.parse(id)).orElse(null);
+    }
+
+    @Nullable
+    static Entity createEntity(EntityType<?> type, ServerLevel level) {
+        return type.create(level, EntitySpawnReason.COMMAND);
+    }
+
+    static void loadEntity(Entity entity, LinCompoundTag tag, double x, double y, double z, float yaw, float pitch) {
+        entity.load(createInput(entity.level().registryAccess(), tag));
+        entity.absSnapTo(x, y, z, yaw, pitch);
+    }
+
+    static void loadBlockEntity(net.minecraft.world.level.block.entity.BlockEntity blockEntity, LinCompoundTag tag) {
+        blockEntity.loadWithComponents(createInput(blockEntity.getLevel().registryAccess(), tag));
+    }
+
+    // ---- Biomes ----
+
+    static int biomeId(Registry<Biome> registry, BiomeType type) {
+        return registry.getId(registry.getValue(Identifier.parse(type.id())));
+    }
+
+    static BiomeType adapt(Holder<Biome> biome) {
+        return biome.unwrapKey()
+                .map(key -> BiomeTypes.get(key.identifier().toString()))
+                .orElse(BiomeTypes.OCEAN);
+    }
+
+    /**
+     * Create a new biome container. Only used when no section existed beforehand.
+     */
+    static PalettedContainer<Holder<Biome>> getBiomePalettedContainer(
+            BiomeType[] biomes, Registry<Biome> registry, IdMap<Holder<Biome>> idMap
+    ) {
+        if (biomes == null) {
+            return null;
+        }
+        List<Holder<Biome>> palette = new ArrayList<>();
+        for (BiomeType type : new LinkedHashSet<>(Arrays.asList(biomes))) {
+            palette.add(idMap.byIdOrThrow(biomeId(registry, type == null ? BiomeTypes.PLAINS : type)));
+        }
+        int bitsPerEntry = MathMan.log2nlz(palette.size() - 1);
+        if (bitsPerEntry > 3) {
+            bitsPerEntry = MathMan.log2nlz(idMap.size() - 1);
+        }
+        int arrayLength = MathMan.longArrayLength(Math.max(bitsPerEntry, 1), 64);
+        var packed = new PalettedContainerRO.PackedData<>(palette, Optional.of(LongStream.of(new long[arrayLength])), bitsPerEntry);
+        PalettedContainer<Holder<Biome>> container = PalettedContainer.unpack(Strategy.createForBiomes(idMap), packed).getOrThrow();
+        int index = 0;
+        for (int y = 0; y < 4; y++) {
+            for (int z = 0; z < 4; z++) {
+                for (int x = 0; x < 4; x++, index++) {
+                    BiomeType type = biomes[index];
+                    if (type != null) {
+                        container.set(x, y, z, idMap.byIdOrThrow(biomeId(registry, type)));
+                    }
+                }
+            }
+        }
+        return container;
+    }
+
+    static void setBiomesToChunkSection(LevelChunkSection section, PalettedContainer<Holder<Biome>> biomes) {
+        section.biomes = biomes;
+    }
+
+    @SuppressWarnings("unchecked")
+    static <T> T paletteGet(PalettedContainer<T> container, int index) {
+        return container.get(index);
+    }
+
+    // ---- Section locking ----
+
+    static void clearCounts(LevelChunkSection section) {
+        section.tickingFluidCount = 0;
+        section.tickingBlockCount = 0;
+    }
+
+    static DelegateSemaphore applyLock(LevelChunkSection section) {
+        synchronized (section) {
+            ThreadingDetector detector = section.getStates().threadingDetector;
+            synchronized (detector) {
+                Semaphore current = detector.lock;
+                if (current instanceof DelegateSemaphore delegate) {
+                    return delegate;
+                }
+                DelegateSemaphore newLock = new DelegateSemaphore(1, current);
+                detector.lock = newLock;
+                return newLock;
+            }
+        }
+    }
+
+    // ---- Chunk loading / sending ----
+
+    static CompletableFuture<LevelChunk> ensureLoaded(ServerLevel level, int chunkX, int chunkZ) {
+        LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
+        if (chunk != null) {
+            return CompletableFuture.completedFuture(chunk);
+        }
+        if (Fawe.isMainThread()) {
+            return CompletableFuture.completedFuture(level.getChunk(chunkX, chunkZ));
+        }
+        return CompletableFuture.supplyAsync(() -> TaskManager.taskManager().sync(() -> level.getChunk(chunkX, chunkZ)));
+    }
+
+    private static final Map<ServerLevel, ConcurrentHashMap<IntPair, ChunkSendLock>> SENDING_CHUNKS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
+    private static ConcurrentHashMap<IntPair, ChunkSendLock> sendingChunks(ServerLevel level) {
+        return SENDING_CHUNKS.computeIfAbsent(level, k -> new ConcurrentHashMap<>());
+    }
+
+    static final class StampLockHolder {
+        long stamp;
+        ChunkSendLock chunkLock;
+    }
+
+    static final class ChunkSendLock {
+        final StampedLock lock = new StampedLock();
+        boolean writeWaiting;
+    }
+
+    /**
+     * Atomically swap a chunk section, waiting for any in-flight chunk packet build of this chunk to finish first.
+     */
+    static boolean setSectionAtomic(
+            ServerLevel level, IntPair pair, LevelChunkSection[] sections, LevelChunkSection expected,
+            LevelChunkSection value, int layer
+    ) {
+        if (layer < 0 || layer >= sections.length) {
+            return false;
+        }
+        if (Fawe.isMainThread()) {
+            return ReflectionUtils.compareAndSet(sections, expected, value, layer);
+        }
+        StampLockHolder holder = new StampLockHolder();
+        ConcurrentHashMap<IntPair, ChunkSendLock> chunks = sendingChunks(level);
+        chunks.compute(pair, (k, lock) -> {
+            if (lock == null) {
+                lock = new ChunkSendLock();
+            } else if (lock.writeWaiting) {
+                throw new IllegalStateException("Attempting to write chunk section when write is already ongoing?!");
+            }
+            holder.stamp = lock.lock.tryWriteLock();
+            holder.chunkLock = lock;
+            lock.writeWaiting = true;
+            return lock;
+        });
+        try {
+            if (holder.stamp == 0) {
+                holder.stamp = holder.chunkLock.lock.writeLock();
+            }
+            return ReflectionUtils.compareAndSet(sections, expected, value, layer);
+        } finally {
+            chunks.computeIfPresent(pair, (k, lock) -> {
+                lock.lock.unlockWrite(holder.stamp);
+                lock.writeWaiting = false;
+                return lock;
+            });
+        }
+    }
+
+    static void sendChunk(IntPair pair, ServerLevel level, int chunkX, int chunkZ) {
+        ChunkHolder holder = level.getChunkSource().chunkMap.getVisibleChunkIfPresent(ChunkPos.asLong(chunkX, chunkZ));
+        if (holder == null) {
+            return;
+        }
+        LevelChunk levelChunk = holder.getTickingChunk();
+        if (levelChunk == null) {
+            return;
+        }
+        StampLockHolder lockHolder = new StampLockHolder();
+        ConcurrentHashMap<IntPair, ChunkSendLock> chunks = sendingChunks(level);
+        chunks.compute(pair, (k, lock) -> {
+            if (lock == null) {
+                lock = new ChunkSendLock();
+            }
+            // a write is pending or a send is already queued: that one will carry the latest data
+            if (lock.writeWaiting || lock.lock.getReadLockCount() >= 1 || lock.lock.isWriteLocked()) {
+                return lock;
+            }
+            lockHolder.stamp = lock.lock.readLock();
+            lockHolder.chunkLock = lock;
+            return lock;
+        });
+        if (lockHolder.chunkLock == null) {
+            return;
+        }
+        level.getServer().execute(() -> {
+            try {
+                ClientboundLevelChunkWithLightPacket packet =
+                        new ClientboundLevelChunkWithLightPacket(levelChunk, level.getLightEngine(), null, null);
+                level.getChunkSource().chunkMap.getPlayers(levelChunk.getPos(), false)
+                        .forEach(p -> p.connection.send(packet));
+            } finally {
+                chunks.computeIfPresent(pair, (k, lock) -> {
+                    lock.lock.unlockRead(lockHolder.stamp);
+                    return null;
+                });
+            }
+        });
+    }
+
+    // ---- Entities / NBT ----
+
+    static List<Entity> getEntities(LevelChunk chunk) {
+        ServerLevel level = (ServerLevel) chunk.getLevel();
+        return level.entityManager.sectionStorage
+                .getExistingSectionsInChunk(chunk.getPos().toLong())
+                .flatMap(EntitySection::getEntities)
+                .toList();
+    }
+
+    static TagValueOutput createOutput(RegistryAccess registryAccess) {
+        return TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registryAccess);
+    }
+
+    static ValueInput createInput(RegistryAccess registryAccess, LinCompoundTag tag) {
+        return TagValueInput.create(ProblemReporter.DISCARDING, registryAccess, NBTConverter.toNative(tag));
+    }
+
+    static FaweCompoundTag blockEntityToTag(net.minecraft.world.level.block.entity.BlockEntity blockEntity) {
+        RegistryAccess registryAccess = blockEntity.getLevel().registryAccess();
+        return FaweCompoundTag.of(() -> {
+            TagValueOutput output = createOutput(registryAccess);
+            blockEntity.saveWithId(output);
+            return NBTConverter.fromNative(output.buildResult());
+        });
+    }
+
+    static FaweCompoundTag entityToTag(Entity entity) {
+        TagValueOutput output = createOutput(entity.level().registryAccess());
+        entity.save(output);
+        return FaweCompoundTag.of(NBTConverter.fromNative(output.buildResult()));
+    }
+
+}
