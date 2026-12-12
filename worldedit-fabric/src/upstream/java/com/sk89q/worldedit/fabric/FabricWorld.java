@@ -21,7 +21,7 @@ package com.sk89q.worldedit.fabric;
 
 import com.fastasyncworldedit.core.nbt.FaweCompoundTag;
 import com.fastasyncworldedit.core.queue.IChunkGet;
-import com.fastasyncworldedit.core.queue.implementation.blocks.NullChunkGet;
+import com.fastasyncworldedit.fabric.adapter.FabricGetBlocks;
 import com.fastasyncworldedit.core.queue.implementation.packet.ChunkPacket;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
@@ -777,7 +777,7 @@ public class FabricWorld extends AbstractWorld {
 
     @Override
     public IChunkGet get(int chunkX, int chunkZ) {
-        return NullChunkGet.getInstance();
+        return new FabricGetBlocks((ServerLevel) getWorld(), chunkX, chunkZ);
     }
 
     @Override
