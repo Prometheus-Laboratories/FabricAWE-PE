@@ -11,6 +11,8 @@ private val ALLOWED_PREFIXES = listOf(
     "https://repo.maven.apache.org/maven2/",
     "https://s01.oss.sonatype.org/content/repositories/snapshots/",
     "https://plugins.gradle.org",
+    // compile-only APIs of optional Fabric integrations (Open Parties and Claims, Ledger)
+    "https://api.modrinth.com/maven",
     "file:"
 )
 private val LOGGER = Logging.getLogger("repositoriesHelper")
