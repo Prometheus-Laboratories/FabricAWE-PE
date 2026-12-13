@@ -426,7 +426,7 @@ public final class FabricNMS {
         level.getChunkSource().addRegionTicket(EDIT_TICKET, pos, 0, pos);
     }
 
-    static CompletableFuture<LevelChunk> ensureLoaded(ServerLevel level, int chunkX, int chunkZ) {
+    public static CompletableFuture<LevelChunk> ensureLoaded(ServerLevel level, int chunkX, int chunkZ) {
         // getChunkNow returns null off the server thread, so read the holder's full-chunk future instead
         ChunkHolder holder = level.getChunkSource().chunkMap.getVisibleChunkIfPresent(ChunkPos.asLong(chunkX, chunkZ));
         if (holder != null) {
@@ -442,21 +442,15 @@ public final class FabricNMS {
             addEditTicket(level, chunkX, chunkZ);
             return CompletableFuture.completedFuture(level.getChunk(chunkX, chunkZ));
         }
-        // Ask for the chunk without blocking the server thread on the load (vanilla getChunk would wait for it there).
-        CompletableFuture<LevelChunk> loaded = new CompletableFuture<>();
-        level.getServer().execute(() -> {
-            addEditTicket(level, chunkX, chunkZ);
-            level.getChunkSource().getChunkFuture(chunkX, chunkZ, ChunkStatus.FULL, true).whenComplete((result, failure) -> {
-                LevelChunk chunk = failure == null && result != null ? (LevelChunk) result.orElse(null) : null;
-                if (chunk != null) {
-                    loaded.complete(chunk);
-                } else {
-                    loaded.completeExceptionally(failure != null ? failure
-                            : new IllegalStateException("Could not load chunk " + chunkX + "," + chunkZ));
-                }
-            });
+        // Off the server thread vanilla getChunkFuture doesn't block; on it, it would wait for the load (one chunk at a time).
+        level.getServer().execute(() -> addEditTicket(level, chunkX, chunkZ));
+        return level.getChunkSource().getChunkFuture(chunkX, chunkZ, ChunkStatus.FULL, true).thenApply(result -> {
+            LevelChunk chunk = result == null ? null : (LevelChunk) result.orElse(null);
+            if (chunk == null) {
+                throw new IllegalStateException("Could not load chunk " + chunkX + "," + chunkZ);
+            }
+            return chunk;
         });
-        return loaded;
     }
 
     private static final Map<ServerLevel, ConcurrentHashMap<IntPair, ChunkSendLock>> SENDING_CHUNKS =
