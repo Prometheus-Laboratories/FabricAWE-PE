@@ -93,10 +93,10 @@ public class OpacMaskManager extends FaweMaskManager {
         ChunkPos first = chunks.get(0);
         boolean allowed = type == MaskType.OWNER
                 ? uuid.equals(claim.getPlayerId())
-                : api.getChunkProtection().hasChunkAccess(player, dimension, first.x(), first.z());
+                : api.getChunkProtection().hasChunkAccess(player, dimension, first.x, first.z);
         if (!allowed) {
             for (ChunkPos pos : chunks) {
-                forbidden.add(key(pos.x(), pos.z()));
+                forbidden.add(key(pos.x, pos.z));
             }
         }
     }

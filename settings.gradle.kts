@@ -27,6 +27,13 @@ dependencyResolutionManagement {
             }
         }
         mavenCentral()
+        // compile-only APIs of optional Fabric integrations (Open Parties and Claims, Ledger);
+        // declared here because a project-level repository would hide these settings repositories
+        maven {
+            name = "Modrinth"
+            url = uri("https://api.modrinth.com/maven")
+            content { includeGroup("maven.modrinth") }
+        }
     }
 }
 
