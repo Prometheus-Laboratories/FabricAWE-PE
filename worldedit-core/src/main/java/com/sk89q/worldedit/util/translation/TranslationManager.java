@@ -135,7 +135,12 @@ public class TranslationManager {
         Path localFile = resourceLoader.getLocalResource("lang/" + filename);
         if (Files.exists(localFile)) {
             try (InputStream stream = Files.newInputStream(localFile)) {
-                baseTranslations.putAll(parseTranslationFile(stream));
+                Map<String, String> local = parseTranslationFile(stream);
+                // A strings.json copied by an older version keeps upstream's red (FAWE) prefix; use ours unless it was edited
+                if ("&8(&4&lFAWE&8)&7 {0}".equals(local.get("prefix"))) {
+                    local.remove("prefix");
+                }
+                baseTranslations.putAll(local);
             } catch (IOException e) {
                 // Failed to parse custom language file. Worth printing.
                 e.printStackTrace();

@@ -28,6 +28,9 @@ import com.fastasyncworldedit.core.configuration.Caption;
 import com.fastasyncworldedit.core.configuration.Settings;
 import com.fastasyncworldedit.core.function.generator.CavesGen;
 import com.fastasyncworldedit.core.internal.exception.FaweException;
+import com.fastasyncworldedit.core.queue.implementation.ParallelQueueExtent;
+import com.fastasyncworldedit.core.queue.implementation.SingleThreadQueueExtent;
+import com.fastasyncworldedit.core.util.ExtentTraverser;
 import com.fastasyncworldedit.core.util.MainUtil;
 import com.fastasyncworldedit.core.util.MaskTraverser;
 import com.fastasyncworldedit.core.util.MathMan;
@@ -804,27 +807,37 @@ public class GenerationCommands {
         int waterTop = water < 0 ? Integer.MIN_VALUE : baseY + water;
         Pattern air = BlockTypes.AIR.getDefaultState();
         Pattern waterBlock = BlockTypes.WATER.getDefaultState();
-        for (int x = min.x(); x <= max.x(); x++) {
-            for (int z = min.z(); z <= max.z(); z++) {
-                int surfaceY = baseY + (int) Math.round(terrain.height01(x, z) * maxHeight);
-                for (int y = baseY; y <= max.y(); y++) {
-                    if (!region.contains(x, y, z)) {
-                        continue;
+        // Start every chunk load now so they overlap with the loop instead of waiting one by one at flush time.
+        ExtentTraverser<ParallelQueueExtent> queue = new ExtentTraverser<>(editSession).find(ParallelQueueExtent.class);
+        if (queue != null) {
+            ((SingleThreadQueueExtent) queue.get().getExtent()).preload(region);
+        }
+        // Chunk by chunk, so each chunk is filled once and handed off instead of revisited for every x.
+        for (int cx = min.x() >> 4; cx <= max.x() >> 4; cx++) {
+            for (int cz = min.z() >> 4; cz <= max.z() >> 4; cz++) {
+                for (int x = Math.max(min.x(), cx << 4); x <= Math.min(max.x(), (cx << 4) | 15); x++) {
+                    for (int z = Math.max(min.z(), cz << 4); z <= Math.min(max.z(), (cz << 4) | 15); z++) {
+                        int surfaceY = baseY + (int) Math.round(terrain.height01(x, z) * maxHeight);
+                        for (int y = baseY; y <= max.y(); y++) {
+                            if (!region.contains(x, y, z)) {
+                                continue;
+                            }
+                            Pattern pattern;
+                            if (y <= surfaceY) {
+                                int depth = surfaceY - y;
+                                pattern = depth == 0 && top != null ? top
+                                        : depth > 0 && depth <= underDepth && under != null ? under
+                                        : fill;
+                            } else if (y <= waterTop) {
+                                pattern = waterBlock;
+                            } else if (additive) {
+                                continue;
+                            } else {
+                                pattern = air;
+                            }
+                            editSession.setBlock(BlockVector3.at(x, y, z), pattern);
+                        }
                     }
-                    Pattern pattern;
-                    if (y <= surfaceY) {
-                        int depth = surfaceY - y;
-                        pattern = depth == 0 && top != null ? top
-                                : depth > 0 && depth <= underDepth && under != null ? under
-                                : fill;
-                    } else if (y <= waterTop) {
-                        pattern = waterBlock;
-                    } else if (additive) {
-                        continue;
-                    } else {
-                        pattern = air;
-                    }
-                    editSession.setBlock(BlockVector3.at(x, y, z), pattern);
                 }
             }
         }
