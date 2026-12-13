@@ -72,6 +72,8 @@ repositories {
     mavenCentral()
     maven(url = "https://maven.fabricmc.net/")
     maven(url = "https://libraries.minecraft.net/")
+    // compile-only APIs of optional integrations (Open Parties and Claims, Ledger)
+    maven(url = "https://api.modrinth.com/maven") { content { includeGroup("maven.modrinth") } }
 }
 
 dependencies {
