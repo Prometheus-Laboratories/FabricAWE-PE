@@ -325,7 +325,8 @@ public class FabricWorldEdit implements ModInitializer {
             // shortcut: database-backed history is untested on Fabric, enable once verified in-game.
             Settings settings = Settings.settings();
             settings.HISTORY.USE_DATABASE = false;
-            settings.REGION_RESTRICTIONS = false;
+            // the only region source on Fabric is Open Parties and Claims
+            settings.REGION_RESTRICTIONS = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("openpartiesandclaims");
             // FAWE's NMSRelighter reads block by block on the player's queue and stalls further edits;
             // FabricGetBlocks hands changed blocks to the vanilla light engine instead.
             settings.LIGHTING.MODE = 0;
