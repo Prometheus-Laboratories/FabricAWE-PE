@@ -310,9 +310,9 @@ public class FabricGetBlocks extends AbstractFabricGetBlocks<ServerLevel, LevelC
             }
             copies.put(copyKey, copy);
         }
-        // Most chunks have no block entities: skip the main-thread round trip, which waits for FAWE's per-tick queue.
-        // Reading isEmpty off-thread can be stale: FabricNMS#afterWrite drops any block entity left on a changed position.
-        if (!nmsChunk.getBlockEntities().isEmpty()) TaskManager.taskManager().sync(() -> {
+        // Only go to the server thread when a block entity sits on a changed block; most chunks have none there.
+        // The off-thread scan can miss one added mid-edit: FabricNMS#afterWrite drops it, but history won't hold it.
+        if (FabricNMS.mayTouchBlockEntity(nmsChunk, set)) FabricNMS.onServerThread(nmsWorld, () -> {
             // Remove existing tiles. Create a copy so that we can remove blocks
             Map<BlockPos, BlockEntity> chunkTiles = new HashMap<>(nmsChunk.getBlockEntities());
             if (!chunkTiles.isEmpty()) {
