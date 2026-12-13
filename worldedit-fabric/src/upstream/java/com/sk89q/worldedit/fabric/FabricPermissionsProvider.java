@@ -40,6 +40,10 @@ public interface FabricPermissionsProvider {
         @Override
         public boolean hasPermission(ServerPlayer player, String permission) {
             FabricConfiguration configuration = platform.getConfiguration();
+            if (permission.startsWith("fawe.bypass")) {
+                // creative-mode builders must not skip claim protection
+                return configuration.cheatMode || player.level().getServer().getPlayerList().isOp(player.nameAndId());
+            }
             return configuration.cheatMode
                 || player.level().getServer().getPlayerList().isOp(player.nameAndId())
                 || (configuration.creativeEnable && player.gameMode.getGameModeForPlayer() == GameType.CREATIVE);
