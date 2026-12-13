@@ -64,11 +64,6 @@ loom {
 }
 
 repositories {
-    maven {
-        name = "Modrinth"
-        url = uri("https://api.modrinth.com/maven")
-        content { includeGroup("maven.modrinth") }
-    }
     verifyEngineHubRepositories()
     maven(url = uri("${gradle.gradleUserHomeDir}/caches/fabric-loom/minecraftMaven"))
     maven(url = uri("${rootProject.projectDir}/.gradle/loom-cache/minecraftMaven"))
