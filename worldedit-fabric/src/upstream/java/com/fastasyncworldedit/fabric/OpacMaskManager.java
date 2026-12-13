@@ -12,7 +12,7 @@ import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.regions.CuboidRegion;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
@@ -67,7 +67,7 @@ public class OpacMaskManager extends FaweMaskManager {
         if (serverPlayer == null) {
             return null;
         }
-        Identifier dimension = serverPlayer.level().dimension().identifier();
+        ResourceLocation dimension = serverPlayer.level().dimension().location();
         OpenPACServerAPI api = OpenPACServerAPI.get(server);
         LongSet forbidden = new LongOpenHashSet();
         api.getServerClaimsManager().getPlayerInfoStream().forEach(info -> {
@@ -82,7 +82,7 @@ public class OpacMaskManager extends FaweMaskManager {
 
     // every chunk in a group shares one claim state (owner + sub-config), so one access check covers the group
     private static void addIfForbidden(
-            OpenPACServerAPI api, ServerPlayer player, UUID uuid, MaskType type, Identifier dimension,
+            OpenPACServerAPI api, ServerPlayer player, UUID uuid, MaskType type, ResourceLocation dimension,
             IPlayerClaimPosListAPI group, LongSet forbidden
     ) {
         List<ChunkPos> chunks = group.getStream().toList();
