@@ -1,5 +1,7 @@
 package com.fastasyncworldedit.fabric.adapter;
 
+import com.fastasyncworldedit.core.queue.IChunkSet;
+import java.util.function.Supplier;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.core.SectionPos;
@@ -381,6 +383,29 @@ public final class FabricNMS {
     }
 
     // ---- Chunk loading / sending ----
+
+    /** Run on the server thread and wait: server.submit runs between ticks, unlike TaskManager.sync's per-tick budget. */
+    static <T> T onServerThread(ServerLevel level, Supplier<T> task) {
+        return Fawe.isMainThread() ? task.get() : level.getServer().submit(task).join();
+    }
+
+    /** Whether any block entity of the chunk sits on a block the edit changes. Off-thread, so a race reads as "yes". */
+    static boolean mayTouchBlockEntity(LevelChunk chunk, IChunkSet set) {
+        List<BlockPos> positions;
+        try {
+            positions = List.copyOf(chunk.getBlockEntities().keySet());
+        } catch (RuntimeException concurrentlyModified) {
+            return true;
+        }
+        for (BlockPos pos : positions) {
+            if (set.hasSection(pos.getY() >> 4)
+                    && set.getBlock(pos.getX() & 15, pos.getY(), pos.getZ() & 15).getOrdinal() != BlockTypesCache.ReservedIDs.__RESERVED__) {
+                return true;
+            }
+        }
+        return false;
+    }
+
 
     static CompletableFuture<LevelChunk> ensureLoaded(ServerLevel level, int chunkX, int chunkZ) {
         // getChunkNow returns null off the server thread, so read the holder's full-chunk future instead
