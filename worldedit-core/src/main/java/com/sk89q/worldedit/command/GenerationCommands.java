@@ -20,6 +20,10 @@
 package com.sk89q.worldedit.command;
 
 import com.fastasyncworldedit.core.Fawe;
+import org.enginehub.piston.annotation.param.ArgFlag;
+import com.sk89q.worldedit.world.block.BlockTypes;
+import com.sk89q.worldedit.extension.input.InputParseException;
+import com.fastasyncworldedit.core.function.generator.TerrainNoise;
 import com.fastasyncworldedit.core.configuration.Caption;
 import com.fastasyncworldedit.core.configuration.Settings;
 import com.fastasyncworldedit.core.function.generator.CavesGen;
@@ -745,6 +749,86 @@ public class GenerationCommands {
         }, editSession);
         Operations.completeBlindly(visitor);
         actor.print(Caption.of("fawe.worldedit.visitor.visitor.block", editSession.getBlockChangeCount()));
+    }
+
+    @Command(
+            name = "/terrain",
+            desc = "Generates noise terrain in the selection",
+            descFooter = "Fills each column from the bottom of the selection up to a noise height.\n"
+                    + "Noise: perlin, simplex, ridge, cellular, flat. Height defaults to the selection height.\n"
+                    + "Example: //terrain ridge 40 64 5 0.5 stone -t grass_block -u dirt -w 12"
+    )
+    @CommandPermissions("worldedit.generation.terrain")
+    @Logging(PLACEMENT)
+    @Preload(Preload.PreloadCheck.PRELOAD)
+    @Confirm(Confirm.Processor.REGION)
+    public void terrain(
+            Actor actor,
+            EditSession editSession,
+            @Selection Region region,
+            @Arg(desc = "Noise type: perlin, simplex, ridge, cellular, flat") String noise,
+            @Arg(desc = "Maximum terrain height in blocks (0 = selection height)", def = "0") @Range(from = 0, to = Integer.MAX_VALUE) int height,
+            @Arg(desc = "Feature width in blocks; bigger = wider hills", def = "32") double scale,
+            @Arg(desc = "Detail layers, 1-8", def = "4") @Range(from = 1, to = 8) int octaves,
+            @Arg(desc = "How much each detail layer adds, 0-1", def = "0.5") double roughness,
+            @Arg(desc = "Terrain fill pattern", def = "stone") Pattern fill,
+            @ArgFlag(name = 't', desc = "Pattern for the top block of each column, e.g. grass_block")
+                    Pattern top,
+            @ArgFlag(name = 'u', desc = "Pattern for the layers under the top, e.g. dirt")
+                    Pattern under,
+            @ArgFlag(name = 'd', desc = "Depth of the under layers", def = "3")
+                    int underDepth,
+            @ArgFlag(name = 'w', desc = "Fill air with water up to this many blocks above the bottom (-1 = no water)", def = "-1")
+                    int water,
+            @ArgFlag(name = 's', desc = "Seed (0 = random); reuse a printed seed to get the same terrain", def = "0")
+                    int seed,
+            @Switch(name = 'a', desc = "Additive: only add terrain, keep existing blocks above the surface")
+                    boolean additive
+    ) throws WorldEditException {
+        TerrainNoise.Type type;
+        try {
+            type = TerrainNoise.Type.parse(noise);
+        } catch (IllegalArgumentException e) {
+            throw new InputParseException(TextComponent.of(e.getMessage()));
+        }
+        checkCommandArgument(scale > 0, TextComponent.of("Scale must be above 0"));
+        checkCommandArgument(roughness >= 0 && roughness <= 1, TextComponent.of("Roughness must be between 0 and 1"));
+        if (seed == 0) {
+            seed = java.util.concurrent.ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
+        }
+        TerrainNoise terrain = new TerrainNoise(type, scale, octaves, roughness, seed);
+        BlockVector3 min = region.getMinimumPoint();
+        BlockVector3 max = region.getMaximumPoint();
+        int baseY = min.y();
+        int maxHeight = height == 0 ? max.y() - baseY : Math.min(height, max.y() - baseY);
+        int waterTop = water < 0 ? Integer.MIN_VALUE : baseY + water;
+        Pattern air = BlockTypes.AIR.getDefaultState();
+        Pattern waterBlock = BlockTypes.WATER.getDefaultState();
+        for (int x = min.x(); x <= max.x(); x++) {
+            for (int z = min.z(); z <= max.z(); z++) {
+                int surfaceY = baseY + (int) Math.round(terrain.height01(x, z) * maxHeight);
+                for (int y = baseY; y <= max.y(); y++) {
+                    if (!region.contains(x, y, z)) {
+                        continue;
+                    }
+                    Pattern pattern;
+                    if (y <= surfaceY) {
+                        int depth = surfaceY - y;
+                        pattern = depth == 0 && top != null ? top
+                                : depth > 0 && depth <= underDepth && under != null ? under
+                                : fill;
+                    } else if (y <= waterTop) {
+                        pattern = waterBlock;
+                    } else if (additive) {
+                        continue;
+                    } else {
+                        pattern = air;
+                    }
+                    editSession.setBlock(BlockVector3.at(x, y, z), pattern);
+                }
+            }
+        }
+        actor.print(Caption.of("fawe.worldedit.terrain.generated", editSession.getBlockChangeCount(), seed));
     }
 
     @Command(name = "/ore", desc = "Generates ores")
