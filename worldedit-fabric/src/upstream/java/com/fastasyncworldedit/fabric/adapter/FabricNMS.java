@@ -1,5 +1,9 @@
 package com.fastasyncworldedit.fabric.adapter;
 
+import net.minecraft.world.level.lighting.LevelLightEngine;
+import net.minecraft.core.SectionPos;
+import net.minecraft.core.BlockPos;
+import java.util.BitSet;
 import com.fastasyncworldedit.core.Fawe;
 import com.fastasyncworldedit.core.FaweCache;
 import com.fastasyncworldedit.core.math.BitArrayUnstretched;
@@ -342,6 +346,25 @@ public final class FabricNMS {
                 DelegateSemaphore newLock = new DelegateSemaphore(1, current);
                 detector.lock = newLock;
                 return newLock;
+            }
+        }
+    }
+
+    /**
+     * Section swaps bypass LevelChunk#setBlockState, so tell the light engine what vanilla would have. Server thread only.
+     */
+    // shortcut: one light check per set block, like vanilla /fill; very large edits queue a lot of light work, batch per section if that hurts.
+    static void queueLightChecks(ServerLevel level, LevelChunk chunk, int chunkX, int chunkZ, int minLayer, BitSet[] changed) {
+        LevelLightEngine engine = level.getChunkSource().getLightEngine();
+        LevelChunkSection[] sections = chunk.getSections();
+        for (int i = 0; i < changed.length; i++) {
+            if (changed[i] == null || sections[i] == null) {
+                continue;
+            }
+            int layer = minLayer + i;
+            engine.updateSectionStatus(SectionPos.of(chunkX, layer, chunkZ), sections[i].hasOnlyAir());
+            for (int idx = changed[i].nextSetBit(0); idx >= 0; idx = changed[i].nextSetBit(idx + 1)) {
+                engine.checkBlock(new BlockPos((chunkX << 4) | (idx & 15), (layer << 4) | (idx >> 8), (chunkZ << 4) | ((idx >> 4) & 15)));
             }
         }
     }
