@@ -123,6 +123,9 @@ dependencies {
     "modCompileOnly"(libs.fabric.permissions.api)
 
     "modCompileOnly"(libs.opac) { isTransitive = false }
+    "modCompileOnly"(libs.ledger) { isTransitive = false }
+    // Ledger's entry class is a Kotlin CoroutineScope; javac needs the type to resolve Ledger.getApi()
+    "compileOnly"("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2") { isTransitive = false }
     // Silence some warnings, since apparently this isn't on the compile classpath like it should be.
     "compileOnly"(libs.errorprone.annotations)
 }
