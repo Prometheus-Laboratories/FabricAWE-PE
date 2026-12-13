@@ -43,6 +43,9 @@ public class FaweFabric implements IFawe {
 
     @Override
     public Collection<FaweMaskManager> getMaskManagers() {
+        if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("openpartiesandclaims")) {
+            return Collections.singletonList(new OpacMaskManager());
+        }
         return Collections.emptyList();
     }
 

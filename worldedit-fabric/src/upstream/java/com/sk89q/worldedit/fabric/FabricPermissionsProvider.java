@@ -43,6 +43,10 @@ public interface FabricPermissionsProvider {
             boolean singlePlayerOwner = !player.server.isDedicatedServer()
                 && player.server.isSingleplayerOwner(player.getGameProfile());
             boolean operator = player.hasPermissions(player.server.getOperatorUserPermissionLevel());
+            if (permission.startsWith("fawe.bypass")) {
+                // creative-mode builders must not skip claim protection
+                return configuration.cheatMode || singlePlayerOwner || operator;
+            }
             return configuration.cheatMode
                 || singlePlayerOwner
                 || operator
