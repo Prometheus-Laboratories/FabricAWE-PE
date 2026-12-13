@@ -78,6 +78,7 @@
   "fawe.worldedit.clipboard.clipboard.cleared": "Clipboard cleared",
   "fawe.worldedit.clipboard.clipboard.invalid.format": "Unknown clipboard format:  {0}",
   "fawe.worldedit.visitor.visitor.block": "{0} blocks affected",
+  "fawe.worldedit.terrain.generated": "Terrain generated: {0} blocks changed (seed {1}, reuse it with -s {1})",
   "fawe.worldedit.selector.selector.fuzzy.pos1": "Region set and expanded from {0} {1}.",
   "fawe.worldedit.selector.selector.fuzzy.pos2": "Added expansion of {0} {1}.",
   "fawe.progress.progress.message": "{1}/{0} ({2}%) @{3}cps {4}s left",
