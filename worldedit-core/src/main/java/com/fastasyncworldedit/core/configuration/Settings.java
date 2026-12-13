@@ -510,6 +510,13 @@ public class Settings extends Config {
         })
         public boolean USE_DATABASE = true;
         @Comment({
+                "Fabric: most block changes from one edit to log to Ledger (when Ledger is installed):",
+                " - Each logged block is a database row; huge edits can bloat the database and memory",
+                " - Edits past the limit are still undoable with //undo, but not with Ledger's rollback",
+                " - -1 = log everything",
+        })
+        public int LEDGER_MAX_CHANGES = 1000000;
+        @Comment({
                 "Record history with dispatching:",
                 " - Much faster as it avoids duplicate block checks",
                 " - Slightly worse compression since dispatch order is different",
