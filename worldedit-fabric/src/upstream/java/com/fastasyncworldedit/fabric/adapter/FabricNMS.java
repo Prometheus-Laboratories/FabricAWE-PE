@@ -1,5 +1,6 @@
 package com.fastasyncworldedit.fabric.adapter;
 
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.BlockPos;
@@ -350,10 +351,11 @@ public final class FabricNMS {
     }
 
     /**
-     * Section swaps bypass LevelChunk#setBlockState, so tell the light engine what vanilla would have. Server thread only.
+     * Section swaps bypass LevelChunk#setBlockState, so do what it would have: light checks, create or drop block entities
+     * to match the new states (also catching any placed during the edit), refresh Lithium hoppers. Server thread only.
      */
     // shortcut: one light check per set block, like vanilla /fill; very large edits queue a lot of light work, batch per section if that hurts.
-    static void queueLightChecks(ServerLevel level, LevelChunk chunk, int chunkX, int chunkZ, int minLayer, BitSet[] changed) {
+    static void afterWrite(ServerLevel level, LevelChunk chunk, int chunkX, int chunkZ, int minLayer, BitSet[] changed) {
         LevelLightEngine engine = level.getChunkSource().getLightEngine();
         LevelChunkSection[] sections = chunk.getSections();
         for (int i = 0; i < changed.length; i++) {
@@ -363,7 +365,17 @@ public final class FabricNMS {
             int layer = minLayer + i;
             engine.updateSectionStatus(SectionPos.of(chunkX, layer, chunkZ), sections[i].hasOnlyAir());
             for (int idx = changed[i].nextSetBit(0); idx >= 0; idx = changed[i].nextSetBit(idx + 1)) {
-                engine.checkBlock(new BlockPos((chunkX << 4) | (idx & 15), (layer << 4) | (idx >> 8), (chunkZ << 4) | ((idx >> 4) & 15)));
+                BlockPos pos = new BlockPos((chunkX << 4) | (idx & 15), (layer << 4) | (idx >> 8), (chunkZ << 4) | ((idx >> 4) & 15));
+                engine.checkBlock(pos);
+                BlockState state = sections[i].getBlockState(idx & 15, idx >> 8, (idx >> 4) & 15);
+                BlockEntity blockEntity = chunk.getBlockEntities().get(pos);
+                if (blockEntity != null && !blockEntity.getType().isValid(state)) {
+                    chunk.removeBlockEntity(pos);
+                    ModCompat.blockEntityChanged(level, pos);
+                } else if (blockEntity == null && state.hasBlockEntity()
+                        && chunk.getBlockEntity(pos, LevelChunk.EntityCreationType.IMMEDIATE) != null) {
+                    ModCompat.blockEntityChanged(level, pos);
+                }
             }
         }
     }
@@ -415,7 +427,7 @@ public final class FabricNMS {
             return false;
         }
         if (Fawe.isMainThread()) {
-            return ReflectionUtils.compareAndSet(sections, expected, value, layer);
+            return swapSection(level, pair, sections, expected, value, layer);
         }
         StampLockHolder holder = new StampLockHolder();
         ConcurrentHashMap<IntPair, ChunkSendLock> chunks = sendingChunks(level);
@@ -434,7 +446,7 @@ public final class FabricNMS {
             if (holder.stamp == 0) {
                 holder.stamp = holder.chunkLock.lock.writeLock();
             }
-            return ReflectionUtils.compareAndSet(sections, expected, value, layer);
+            return swapSection(level, pair, sections, expected, value, layer);
         } finally {
             chunks.computeIfPresent(pair, (k, lock) -> {
                 lock.lock.unlockWrite(holder.stamp);
@@ -442,6 +454,22 @@ public final class FabricNMS {
                 return lock;
             });
         }
+    }
+
+    private static boolean swapSection(
+            ServerLevel level, IntPair pair, LevelChunkSection[] sections, LevelChunkSection expected,
+            LevelChunkSection value, int layer
+    ) {
+        boolean swapped = ReflectionUtils.compareAndSet(sections, expected, value, layer);
+        if (swapped && expected != null) {
+            SectionPos pos = SectionPos.of(pair.x(), (minY(level) >> 4) + layer, pair.z());
+            if (Fawe.isMainThread()) {
+                ModCompat.sectionReplaced(expected, pos);
+            } else {
+                level.getServer().execute(() -> ModCompat.sectionReplaced(expected, pos));
+            }
+        }
+        return swapped;
     }
 
     static void sendChunk(IntPair pair, ServerLevel level, int chunkX, int chunkZ) {
