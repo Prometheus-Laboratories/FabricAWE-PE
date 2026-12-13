@@ -348,14 +348,20 @@ public final class FabricNMS {
     // ---- Chunk loading / sending ----
 
     static CompletableFuture<LevelChunk> ensureLoaded(ServerLevel level, int chunkX, int chunkZ) {
-        LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
-        if (chunk != null) {
-            return CompletableFuture.completedFuture(chunk);
+        // getChunkNow returns null off the server thread, so read the holder's full-chunk future instead
+        ChunkHolder holder = level.getChunkSource().chunkMap.getVisibleChunkIfPresent(ChunkPos.asLong(chunkX, chunkZ));
+        if (holder != null) {
+            var result = holder.getFullChunkFuture().getNow(null);
+            LevelChunk chunk = result == null ? null : result.left().orElse(null);
+            if (chunk != null) {
+                return CompletableFuture.completedFuture(chunk);
+            }
         }
         if (Fawe.isMainThread()) {
             return CompletableFuture.completedFuture(level.getChunk(chunkX, chunkZ));
         }
-        return CompletableFuture.supplyAsync(() -> TaskManager.taskManager().sync(() -> level.getChunk(chunkX, chunkZ)));
+        // server.submit runs between ticks; TaskManager.sync would ration loads to FAWE's per-tick budget
+        return level.getServer().submit(() -> level.getChunk(chunkX, chunkZ));
     }
 
     private static final Map<ServerLevel, ConcurrentHashMap<IntPair, ChunkSendLock>> SENDING_CHUNKS =
