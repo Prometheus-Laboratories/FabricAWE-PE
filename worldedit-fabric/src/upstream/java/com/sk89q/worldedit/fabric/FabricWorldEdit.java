@@ -158,6 +158,7 @@ public class FabricWorldEdit implements ModInitializer {
         this.container = FabricLoader.getInstance().getModContainer("worldedit").orElseThrow(
             () -> new IllegalStateException("WorldEdit mod missing in Fabric")
         );
+        com.fastasyncworldedit.fabric.adapter.FabricAdapterHooks.onInitialize();
 
         // Setup working directory
         workingDir = FabricLoader.getInstance().getConfigDir().resolve("worldedit");
@@ -319,6 +320,7 @@ public class FabricWorldEdit implements ModInitializer {
         config.load();
         WorldEdit.getInstance().getEventBus().post(new ConfigurationLoadEvent(config));
         WorldEdit.getInstance().getEventBus().post(new PlatformReadyEvent(platform));
+        com.fastasyncworldedit.fabric.adapter.FabricAdapterHooks.onServerStarted();
     }
 
     private void onStopServer(MinecraftServer minecraftServer) {
