@@ -64,6 +64,11 @@ repositories {
         url = uri("https://maven.enginehub.org/repo/")
         content { excludeGroup("net.kyori") }
     }
+    maven {
+        name = "Modrinth"
+        url = uri("https://api.modrinth.com/maven")
+        content { includeGroup("maven.modrinth") }
+    }
     verifyEngineHubRepositories()
 }
 
@@ -96,6 +101,7 @@ dependencies {
         "implementation"(dep)
     }
     "compileOnly"(libs.fabric.permissions.api)
+    "compileOnly"(libs.opac) { isTransitive = false }
     "compileOnly"(libs.errorprone.annotations)
 }
 
