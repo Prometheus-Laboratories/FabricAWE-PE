@@ -1,5 +1,11 @@
 package com.fastasyncworldedit.fabric.adapter;
 
+import net.minecraft.server.MinecraftServer;
+import java.util.Iterator;
+import java.util.Set;
+import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraft.server.level.TicketType;
+import java.util.Comparator;
 import com.fastasyncworldedit.core.queue.IChunkSet;
 import java.util.function.Supplier;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -82,7 +88,7 @@ public final class FabricNMS {
     private static int[] ordinalToIbdID;
     private static BlockState[] ordinalToState;
 
-    private static void ensureInit() {
+    static void ensureInit() {
         if (initialised) {
             return;
         }
@@ -407,6 +413,18 @@ public final class FabricNMS {
     }
 
 
+    // Keeps chunks FAWE loads or edits loaded for 15 s after their last use, like Paper FAWE's UNLOAD_COOLDOWN ticket.
+    private static final TicketType<ChunkPos> EDIT_TICKET =
+            TicketType.create("worldedit_edit", Comparator.comparingLong(ChunkPos::toLong), 300);
+
+    static void registerTicketType() {
+    }
+
+    private static void addEditTicket(ServerLevel level, int chunkX, int chunkZ) {
+        ChunkPos pos = new ChunkPos(chunkX, chunkZ);
+        level.getChunkSource().addRegionTicket(EDIT_TICKET, pos, 0, pos);
+    }
+
     static CompletableFuture<LevelChunk> ensureLoaded(ServerLevel level, int chunkX, int chunkZ) {
         // getChunkNow returns null off the server thread, so read the holder's full-chunk future instead
         ChunkHolder holder = level.getChunkSource().chunkMap.getVisibleChunkIfPresent(ChunkPos.asLong(chunkX, chunkZ));
@@ -414,14 +432,30 @@ public final class FabricNMS {
             var result = holder.getFullChunkFuture().getNow(null);
             LevelChunk chunk = result == null ? null : result.left().orElse(null);
             if (chunk != null) {
+                // keep it loaded while FAWE works on it
+                level.getServer().execute(() -> addEditTicket(level, chunkX, chunkZ));
                 return CompletableFuture.completedFuture(chunk);
             }
         }
         if (Fawe.isMainThread()) {
+            addEditTicket(level, chunkX, chunkZ);
             return CompletableFuture.completedFuture(level.getChunk(chunkX, chunkZ));
         }
-        // server.submit runs between ticks; TaskManager.sync would ration loads to FAWE's per-tick budget
-        return level.getServer().submit(() -> level.getChunk(chunkX, chunkZ));
+        // Ask for the chunk without blocking the server thread on the load (vanilla getChunk would wait for it there).
+        CompletableFuture<LevelChunk> loaded = new CompletableFuture<>();
+        level.getServer().execute(() -> {
+            addEditTicket(level, chunkX, chunkZ);
+            level.getChunkSource().getChunkFuture(chunkX, chunkZ, ChunkStatus.FULL, true).whenComplete((result, failure) -> {
+                LevelChunk chunk = failure == null && result != null ? (LevelChunk) result.left().orElse(null) : null;
+                if (chunk != null) {
+                    loaded.complete(chunk);
+                } else {
+                    loaded.completeExceptionally(failure != null ? failure
+                            : new IllegalStateException("Could not load chunk " + chunkX + "," + chunkZ));
+                }
+            });
+        });
+        return loaded;
     }
 
     private static final Map<ServerLevel, ConcurrentHashMap<IntPair, ChunkSendLock>> SENDING_CHUNKS =
@@ -476,7 +510,7 @@ public final class FabricNMS {
             chunks.computeIfPresent(pair, (k, lock) -> {
                 lock.lock.unlockWrite(holder.stamp);
                 lock.writeWaiting = false;
-                return lock;
+                return null;
             });
         }
     }
@@ -497,42 +531,39 @@ public final class FabricNMS {
         return swapped;
     }
 
+    // Chunks to send at the end of the tick: several writes to one chunk within a tick go out as one packet.
+    private static final Map<ServerLevel, Set<IntPair>> PENDING_SENDS = Collections.synchronizedMap(new WeakHashMap<>());
+
     static void sendChunk(IntPair pair, ServerLevel level, int chunkX, int chunkZ) {
-        StampLockHolder lockHolder = new StampLockHolder();
-        ConcurrentHashMap<IntPair, ChunkSendLock> chunks = sendingChunks(level);
-        chunks.compute(pair, (k, lock) -> {
-            if (lock == null) {
-                lock = new ChunkSendLock();
+        PENDING_SENDS.computeIfAbsent(level, k -> ConcurrentHashMap.newKeySet()).add(pair);
+    }
+
+    /** End of server tick: one chunk packet per pending chunk, skipping chunks mid section swap until next tick. */
+    static void flushChunkSends(MinecraftServer server) {
+        for (ServerLevel level : server.getAllLevels()) {
+            Set<IntPair> pending = PENDING_SENDS.get(level);
+            if (pending == null || pending.isEmpty()) {
+                continue;
             }
-            // a write is pending or a send is already queued: that one will carry the latest data
-            if (lock.writeWaiting || lock.lock.getReadLockCount() >= 1 || lock.lock.isWriteLocked()) {
-                return lock;
-            }
-            lockHolder.stamp = lock.lock.readLock();
-            lockHolder.chunkLock = lock;
-            return lock;
-        });
-        if (lockHolder.chunkLock == null) {
-            return;
-        }
-        level.getServer().execute(() -> {
-            try {
+            ConcurrentHashMap<IntPair, ChunkSendLock> writes = sendingChunks(level);
+            for (Iterator<IntPair> it = pending.iterator(); it.hasNext(); ) {
+                IntPair pair = it.next();
+                ChunkSendLock write = writes.get(pair);
+                if (write != null && (write.writeWaiting || write.lock.isWriteLocked())) {
+                    continue;
+                }
+                it.remove();
                 // getChunkNow, not ChunkHolder.getTickingChunk: C2ME's no-tick view distance leaves visible chunks non-ticking
-                LevelChunk levelChunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
+                LevelChunk levelChunk = level.getChunkSource().getChunkNow(pair.x(), pair.z());
                 if (levelChunk == null) {
-                    return;
+                    continue;
                 }
                 ClientboundLevelChunkWithLightPacket packet =
                         new ClientboundLevelChunkWithLightPacket(levelChunk, level.getLightEngine(), null, null);
                 level.getChunkSource().chunkMap.getPlayers(levelChunk.getPos(), false)
                         .forEach(p -> p.connection.send(packet));
-            } finally {
-                chunks.computeIfPresent(pair, (k, lock) -> {
-                    lock.lock.unlockRead(lockHolder.stamp);
-                    return null;
-                });
             }
-        });
+        }
     }
 
     // ---- Entities / NBT ----
