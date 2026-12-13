@@ -22,8 +22,23 @@ public final class FabricAdapterHooks {
 
     /** Server started: build the block-state table off-thread so the first edit doesn't pay for it. */
     public static void onServerStarted() {
+        prewarmTextures();
         CompletableFuture.runAsync(FabricNMS::ensureInit).exceptionally(e -> {
             LOGGER.warn("Could not prebuild the block state table; the first edit will build it", e);
+            return null;
+        });
+    }
+
+    /** Colour patterns (#darken, #color...) load every block texture on first use; do it off-thread when the asset jar is already downloaded. */
+    private static void prewarmTextures() {
+        java.io.File folder = new java.io.File(com.fastasyncworldedit.core.Fawe.platform().getDirectory(),
+                com.fastasyncworldedit.core.configuration.Settings.settings().PATHS.TEXTURES);
+        java.io.File[] jars = folder.listFiles((dir, name) -> name.endsWith(".jar"));
+        if (jars == null || jars.length == 0) {
+            return; // shortcut: the first-ever use still downloads on the command thread, to avoid downloading for servers that never use it
+        }
+        CompletableFuture.runAsync(() -> com.fastasyncworldedit.core.Fawe.instance().getTextureUtil()).exceptionally(e -> {
+            LOGGER.warn("Could not preload block textures; the first colour pattern will load them", e);
             return null;
         });
     }
