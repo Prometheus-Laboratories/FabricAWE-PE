@@ -65,6 +65,11 @@ loom {
 }
 
 repositories {
+    maven {
+        name = "Modrinth"
+        url = uri("https://api.modrinth.com/maven")
+        content { includeGroup("maven.modrinth") }
+    }
     verifyEngineHubRepositories()
 }
 
@@ -111,6 +116,7 @@ dependencies {
     // No need for this at runtime
     "modCompileOnly"(libs.fabric.permissions.api)
 
+    "modCompileOnly"(libs.opac) { isTransitive = false }
     // Silence some warnings, since apparently this isn't on the compile classpath like it should be.
     "compileOnly"(libs.errorprone.annotations)
 }
