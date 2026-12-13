@@ -13,7 +13,7 @@ fabric-loader = "0.19.5"
 # no OPAC build for 26.4 yet: compile against the 26.3 API, it only loads when OPAC is installed
 fabric-minecraft = "26.4"
 opac = "fabric-26.3-0.34.1"
-ledger = "1.3.25"
+ledger = "1.3.26"
 fabric-permissions-api = "0.7.0"
 
 # Minimum versions we apply to make dependencies support newer Java
