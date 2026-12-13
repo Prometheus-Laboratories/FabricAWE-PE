@@ -311,7 +311,7 @@ public class FabricGetBlocks extends AbstractFabricGetBlocks<ServerLevel, LevelC
             copies.put(copyKey, copy);
         }
         // Most chunks have no block entities: skip the main-thread round trip, which waits for FAWE's per-tick queue.
-        // Reading isEmpty off-thread can be stale; a block entity added mid-edit is then left for the section write.
+        // Reading isEmpty off-thread can be stale: FabricNMS#afterWrite drops any block entity left on a changed position.
         if (!nmsChunk.getBlockEntities().isEmpty()) TaskManager.taskManager().sync(() -> {
             // Remove existing tiles. Create a copy so that we can remove blocks
             Map<BlockPos, BlockEntity> chunkTiles = new HashMap<>(nmsChunk.getBlockEntities());
@@ -690,7 +690,7 @@ public class FabricGetBlocks extends AbstractFabricGetBlocks<ServerLevel, LevelC
                     // Set Modified
                     nmsChunk.setLightCorrect(true);
                     FabricNMS.markUnsaved(nmsChunk);
-                    FabricNMS.queueLightChecks(serverLevel, nmsChunk, chunkX, chunkZ, getMinSectionPosition(), lightChanges);
+                    FabricNMS.afterWrite(serverLevel, nmsChunk, chunkX, chunkZ, getMinSectionPosition(), lightChanges);
                 });
                 callback = () -> {
                     // send to player
