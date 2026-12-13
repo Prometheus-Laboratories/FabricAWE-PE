@@ -966,7 +966,7 @@ public class TextureUtil implements TextureHolder {
                         }
                         if (entry == null) {
                             final String[] dirs = Arrays.stream(modelsDir).map(s -> String.format(s, nameSpace, name)).toArray(String[]::new);
-                            LOGGER.error("Cannot find {} in {}", dirs, file);
+                            LOGGER.debug("Cannot find {} in {}", dirs, file);
                             continue;
                         }
 
@@ -1004,7 +1004,7 @@ public class TextureUtil implements TextureHolder {
 
                         BufferedImage image = readImage(zipFile, textureFileName);
                         if (image == null) {
-                            LOGGER.error("Cannot find {}", textureFileName);
+                            LOGGER.debug("Cannot find {}", textureFileName);
                             continue;
                         }
                         int color = ImageUtil.getColor(image);
