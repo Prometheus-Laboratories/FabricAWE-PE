@@ -580,6 +580,11 @@ public class FabricWorld extends AbstractWorld {
 
     @Override
     public void checkLoadedChunk(BlockVector3 pt) {
+        if (getWorld() instanceof ServerLevel level) {
+            // FAWE preloads with this: start the load and return, so many chunks load at once
+            com.fastasyncworldedit.fabric.adapter.FabricNMS.ensureLoaded(level, pt.x() >> 4, pt.z() >> 4);
+            return;
+        }
         getWorld().getChunk(FabricAdapter.toBlockPos(pt));
     }
 
