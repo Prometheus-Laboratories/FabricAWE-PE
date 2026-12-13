@@ -347,6 +347,9 @@ public class FabricWorldEdit implements ModInitializer {
             Settings settings = Settings.settings();
             settings.HISTORY.USE_DATABASE = false;
             settings.REGION_RESTRICTIONS = false;
+            // FAWE's NMSRelighter reads block by block on the player's queue and stalls further edits;
+            // FabricGetBlocks hands changed blocks to the vanilla light engine instead.
+            settings.LIGHTING.MODE = 0;
         } catch (Exception e) {
             LOGGER.error("Failed to initialize FAWE for Fabric", e);
         }

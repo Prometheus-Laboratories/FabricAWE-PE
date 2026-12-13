@@ -54,6 +54,7 @@ import org.enginehub.linbus.tree.LinTagType;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -339,6 +340,7 @@ public class FabricGetBlocks extends AbstractFabricGetBlocks<ServerLevel, LevelC
         final BiomeType[][] biomes = set.getBiomes();
 
         int bitMask = 0;
+        BitSet[] lightChanges = new BitSet[getSectionCount()];
         synchronized (nmsChunk) {
             LevelChunkSection[] levelChunkSections = nmsChunk.getSections();
 
@@ -414,6 +416,13 @@ public class FabricGetBlocks extends AbstractFabricGetBlocks<ServerLevel, LevelC
                 // setArr is modified by FabricNMS#newChunkSection. This is in order to write changes to
                 // this chunk GET when #updateGet is called. Future dords, please listen this time.
                 char[] tmp = set.load(layerNo);
+                BitSet changed = new BitSet(4096);
+                for (int i = 0; i < 4096; i++) {
+                    if (tmp[i] != BlockTypesCache.ReservedIDs.__RESERVED__) {
+                        changed.set(i);
+                    }
+                }
+                lightChanges[getSectionIndex] = changed;
                 char[] setArr = new char[tmp.length];
                 System.arraycopy(tmp, 0, setArr, 0, tmp.length);
 
@@ -680,6 +689,7 @@ public class FabricGetBlocks extends AbstractFabricGetBlocks<ServerLevel, LevelC
                     // Set Modified
                     nmsChunk.setLightCorrect(true);
                     FabricNMS.markUnsaved(nmsChunk);
+                    FabricNMS.queueLightChecks(serverLevel, nmsChunk, chunkX, chunkZ, getMinSectionPosition(), lightChanges);
                 });
                 callback = () -> {
                     // send to player
