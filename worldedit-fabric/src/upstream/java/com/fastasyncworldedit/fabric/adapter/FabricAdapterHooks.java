@@ -18,6 +18,10 @@ public final class FabricAdapterHooks {
     public static void onInitialize() {
         FabricNMS.registerTicketType();
         ServerTickEvents.END_SERVER_TICK.register(FabricNMS::flushChunkSends);
+        if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("ledger")) {
+            com.sk89q.worldedit.WorldEdit.getInstance().getEventBus().register(new com.fastasyncworldedit.fabric.LedgerLogger());
+            LOGGER.info("Logging FAWE edits to Ledger");
+        }
     }
 
     /** Server started: build the block-state table off-thread so the first edit doesn't pay for it. */
