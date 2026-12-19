@@ -89,6 +89,17 @@ public class FabricBlockMaterial extends PassthroughBlockMaterial {
     }
 
     @Override
+    public boolean hasContainer() {
+        // any block entity (chests, hoppers, signs, spawners...) has data to copy; the bundled data misses newer blocks
+        return block.hasBlockEntity();
+    }
+
+    @Override
+    public boolean isTile() {
+        return block.hasBlockEntity();
+    }
+
+    @Override
     public boolean isReplacedDuringPlacement() {
         return block.canBeReplaced();
     }
