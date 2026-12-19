@@ -22,10 +22,8 @@ package com.sk89q.worldedit.fabric;
 import com.fastasyncworldedit.core.nbt.FaweCompoundTag;
 import com.sk89q.worldedit.world.registry.BlockMaterial;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.Clearable;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
 import javax.annotation.Nullable;
@@ -132,6 +130,17 @@ public class FabricBlockMaterial implements BlockMaterial {
     }
 
     @Override
+    public boolean hasContainer() {
+        // any block entity (chests, hoppers, signs, spawners...) has data to copy; the bundled data misses newer blocks
+        return block.hasBlockEntity();
+    }
+
+    @Override
+    public boolean isTile() {
+        return block.hasBlockEntity();
+    }
+
+    @Override
     public boolean isReplacedDuringPlacement() {
         return block.canBeReplaced();
     }
@@ -139,17 +148,6 @@ public class FabricBlockMaterial implements BlockMaterial {
     @Override
     public boolean isTranslucent() {
         return !block.canOcclude();
-    }
-
-    @Override
-    public boolean hasContainer() {
-        return block.getBlock() instanceof EntityBlock entityBlock
-                && entityBlock.newBlockEntity(BlockPos.ZERO, block) instanceof Clearable;
-    }
-
-    @Override
-    public boolean isTile() {
-        return block.hasBlockEntity();
     }
 
     @Nullable

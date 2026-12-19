@@ -108,7 +108,10 @@ public final class FabricNMS {
             Arrays.fill(toId, Block.BLOCK_STATE_REGISTRY.getId(air));
             for (BlockState state : Block.BLOCK_STATE_REGISTRY) {
                 int id = Block.BLOCK_STATE_REGISTRY.getId(state);
-                char ordinal = FabricAdapter.adapt(state).getOrdinalChar();
+                com.sk89q.worldedit.world.block.BlockState weState = FabricAdapter.adapt(state);
+                char ordinal = weState.getOrdinalChar();
+                // a state only reads its block entity (chest items, sign text) once its material is resolved; Paper FAWE does this too
+                weState.getMaterial();
                 toOrdinal[id] = ordinal;
                 toId[ordinal] = id;
                 toState[ordinal] = state;
