@@ -35,7 +35,6 @@ import net.minecraft.world.level.block.Block;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,7 +43,7 @@ import java.util.TreeMap;
 
 public class FabricBlockRegistry extends BundledBlockRegistry {
 
-    private final Map<net.minecraft.world.level.block.state.BlockState, FabricBlockMaterial> materialMap = new HashMap<>();
+    private final Map<net.minecraft.world.level.block.state.BlockState, FabricBlockMaterial> materialMap = new java.util.concurrent.ConcurrentHashMap<>(); // filled from the async startup prebuild too
 
     @Override
     public Component getRichName(BlockType blockType) {
