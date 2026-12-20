@@ -32,6 +32,7 @@ import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.event.platform.CommandSuggestionEvent;
 import com.sk89q.worldedit.internal.util.Substring;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.level.ServerPlayer;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -68,9 +69,11 @@ public final class CommandWrapper {
                     .then(argument("args", net.minecraft.commands.arguments.StringArgument.greedyString())
                             // and only vanilla suggestion and permission types: WorldEdit's own permission check
                             // can't be a requires() here, so it runs when the command runs (CommandParser) instead
+                            // tab completion runs with a SuggestionContext source on 26.4, not a CommandSourceStack
                             .suggests(SuggestionProviders.serverOnly((server, context, builder) ->
-                                    context.getSource() instanceof CommandSourceStack source
-                                            ? suggest(source, builder) : builder.buildFuture()))
+                                    context.getSource().entity() instanceof ServerPlayer player
+                                            ? suggest(player.createCommandSourceStack(), builder)
+                                            : builder.buildFuture()))
                             .executes(commandRunner));
             dispatcher.register(base);
         }
