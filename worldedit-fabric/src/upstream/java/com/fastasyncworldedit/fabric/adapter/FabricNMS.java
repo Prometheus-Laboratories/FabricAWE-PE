@@ -439,10 +439,24 @@ public final class FabricNMS {
 
     // Keeps chunks FAWE loads or edits loaded for 15 s after their last use, like Paper FAWE's UNLOAD_COOLDOWN ticket.
     private static TicketType editTicket;
+    // Holds a written chunk loaded until its server-thread finish (save mark, light, send) has run, which can lag the
+    // write by longer than editTicket lasts; released by releaseWriteHold, the timeout only covers a failed finish.
+    private static TicketType writeHoldTicket;
 
     /** Mod init only: the ticket registry freezes afterwards. */
     static void registerTicketType() {
         editTicket = Registry.register(BuiltInRegistries.TICKET_TYPE, "worldedit:edit", new TicketType(300L, TicketType.FLAG_LOADING));
+        writeHoldTicket = Registry.register(BuiltInRegistries.TICKET_TYPE, "worldedit:edit_hold", new TicketType(12000L, TicketType.FLAG_LOADING));
+    }
+
+    private static void addWriteHold(ServerLevel level, int chunkX, int chunkZ) {
+        level.getChunkSource().addTicketWithRadius(writeHoldTicket, new ChunkPos(chunkX, chunkZ), 0);
+    }
+
+    /** Server thread only. */
+    static void releaseWriteHold(ServerLevel level, int chunkX, int chunkZ) {
+        addEditTicket(level, chunkX, chunkZ); // 15 s more, for the chunk packet sent right after
+        level.getChunkSource().removeTicketWithRadius(writeHoldTicket, new ChunkPos(chunkX, chunkZ), 0);
     }
 
     private static void addEditTicket(ServerLevel level, int chunkX, int chunkZ) {
@@ -454,9 +468,12 @@ public final class FabricNMS {
      * can lose its 15 s ticket during a long edit and unload, and writes into it are lost; taking the ticket and the
      * chunk in one server-thread task means it cannot unload in between.
      */
-    static CompletableFuture<LevelChunk> loadForEdit(ServerLevel level, int chunkX, int chunkZ) {
+    static CompletableFuture<LevelChunk> loadForEdit(ServerLevel level, int chunkX, int chunkZ, boolean write) {
         Supplier<LevelChunk> ticketAndGet = () -> {
             addEditTicket(level, chunkX, chunkZ);
+            if (write) {
+                addWriteHold(level, chunkX, chunkZ);
+            }
             return level.getChunkSource().getChunkNow(chunkX, chunkZ);
         };
         if (Fawe.isMainThread()) {
@@ -472,8 +489,9 @@ public final class FabricNMS {
         }
         // the parallel load kept failing: load it the blocking way rather than skip the chunk
         return CompletableFuture.completedFuture(onServerThread(level, () -> {
-            addEditTicket(level, chunkX, chunkZ);
-            return level.getChunk(chunkX, chunkZ);
+            LevelChunk chunk = level.getChunk(chunkX, chunkZ);
+            ticketAndGet.get();
+            return chunk;
         }));
     }
 
