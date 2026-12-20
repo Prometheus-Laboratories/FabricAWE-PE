@@ -3,20 +3,28 @@
     "id": "worldedit",
     "version": "${version}",
 
-    "name": "WorldEdit",
-    "description": "WorldEdit is an easy-to-use in-game world editor for Minecraft, supporting both single- and multi-player.",
+    "name": "FAWE:PE",
+    "description": "FAWE:PE, a Fabric port of FastAsyncWorldEdit by Prometheus Laboratories. Based on WorldEdit, an easy-to-use in-game world editor for Minecraft, supporting both single- and multi-player.",
     "authors": [
-        "EngineHub"
+        "Prometheus Laboratories"
+    ],
+    "contributors": [
+        "EngineHub",
+        "IntellectualSites"
     ],
     "contact": {
-        "homepage": "https://enginehub.org/worldedit/",
-        "sources": "https://github.com/EngineHub/WorldEdit"
+        "homepage": "https://github.com/Prometheus-Laboratories/FabricAWE-PE",
+        "sources": "https://github.com/Prometheus-Laboratories/FabricAWE-PE",
+        "issues": "https://github.com/Prometheus-Laboratories/FabricAWE-PE/issues"
     },
     "custom": {
       "modmenu": {
         "links": {
           "modmenu.discord": "https://discord.gg/enginehub"
         }
+      },
+      "fawe-pe": {
+        "edition": "FAWE:PE"
       }
     },
 
@@ -39,7 +47,8 @@
         "fabric-command-api-v2": "*",
         "fabric-lifecycle-events-v1": "*",
         "fabric-events-interaction-v0": "*",
-        "fabric-networking-api-v1": "*"
+        "fabric-networking-api-v1": "*",
+        "fabric-permission-api-v1": "*"
     },
     "suggests": {
         "fabric-permissions-api-v0": "*"

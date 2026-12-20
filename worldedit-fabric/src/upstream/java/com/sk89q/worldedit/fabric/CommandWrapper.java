@@ -22,8 +22,8 @@ package com.sk89q.worldedit.fabric;
 import com.google.common.collect.ImmutableList;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.context.StringRange;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -34,7 +34,12 @@ import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.event.platform.CommandSuggestionEvent;
 import com.sk89q.worldedit.extension.platform.Actor;
 import com.sk89q.worldedit.internal.util.Substring;
+import net.fabricmc.fabric.api.permission.v1.PermissionContext;
+import net.fabricmc.fabric.api.permission.v1.PermissionPredicates;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
+import net.minecraft.server.level.ServerPlayer;
 import org.enginehub.piston.inject.InjectedValueStore;
 import org.enginehub.piston.inject.Key;
 import org.enginehub.piston.inject.MapBackedValueStore;
@@ -72,8 +77,8 @@ public final class CommandWrapper {
 
         for (String alias : aliases.build()) {
             LiteralArgumentBuilder<CommandSourceStack> base = literal(alias).executes(commandRunner)
-                    .then(argument("args", StringArgumentType.greedyString())
-                            .suggests(CommandWrapper::suggest)
+                    .then(argument("args", StringArgument.greedyString())
+                            .suggests(SuggestionProviders.serverOnly((server, context, builder) -> suggest(context, builder)))
                             .executes(commandRunner));
             if (command.getCondition() != org.enginehub.piston.Command.Condition.TRUE) {
                 base.requires(requirementsFor(command));
@@ -83,20 +88,31 @@ public final class CommandWrapper {
     }
 
     private static Predicate<CommandSourceStack> requirementsFor(org.enginehub.piston.Command mapping) {
-        return ctx -> {
+        // 26.4 only accepts vanilla or Fabric permission checks in requires(), so wrap WorldEdit's own condition
+        return PermissionPredicates.custom(permissions -> {
+            CommandSourceStack source = permissions.orElse(PermissionContext.COMMAND_SOURCE_STACK, null);
+            if (source == null) {
+                return true;
+            }
             InjectedValueStore store = MapBackedValueStore.create();
-            final Actor actor = FabricAdapter.adaptCommandSource(ctx);
+            final Actor actor = FabricAdapter.adaptCommandSource(source);
             store.injectValue(Key.of(Actor.class), context -> Optional.of(actor));
             return mapping.getCondition().satisfied(store);
-        };
+        }, true);
     }
 
-    private static CompletableFuture<Suggestions> suggest(CommandContext<CommandSourceStack> context,
+    // 26.4 only accepts registered suggestion types, so suggestions run server-side via SuggestionProviders.serverOnly
+    private static CompletableFuture<Suggestions> suggest(CommandContext<? extends SuggestionContext> context,
             SuggestionsBuilder builder) throws CommandSyntaxException {
-        CommandSuggestionEvent event = new CommandSuggestionEvent(
-                FabricAdapter.adaptCommandSource(context.getSource()),
-                builder.getInput()
-        );
+        final Actor actor;
+        if (context.getSource() instanceof CommandSourceStack source) {
+            actor = FabricAdapter.adaptCommandSource(source);
+        } else if (context.getSource().entity() instanceof ServerPlayer player) {
+            actor = FabricAdapter.adaptPlayer(player);
+        } else {
+            return Suggestions.empty();
+        }
+        CommandSuggestionEvent event = new CommandSuggestionEvent(actor, builder.getInput());
         WorldEdit.getInstance().getEventBus().post(event);
         List<Substring> suggestions = event.getSuggestions();
 
