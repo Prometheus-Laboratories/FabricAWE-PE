@@ -10,6 +10,7 @@ import com.fastasyncworldedit.core.queue.IChunkSet;
 import java.util.function.Supplier;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.lighting.LevelLightEngine;
+import net.minecraft.world.level.lighting.LightEngine;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.BlockPos;
 import java.util.BitSet;
@@ -366,6 +367,14 @@ public final class FabricNMS {
      * to match the new states (also catching any placed during the edit), refresh Lithium hoppers. Server thread only.
      */
     // shortcut: one light check per set block, like vanilla /fill; very large edits queue a lot of light work, batch per section if that hurts.
+    /**
+     * Whether {@link #afterWrite} must visit a changed block. Like vanilla setBlock, light is only rechecked when
+     * the block's light properties change; per-block light checks are the server-thread cost of big edits.
+     */
+    static boolean needsAfterWrite(BlockState old, BlockState now) {
+        return old.hasBlockEntity() || now.hasBlockEntity() || LightEngine.hasDifferentLightProperties(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO, old, now);
+    }
+
     static void afterWrite(ServerLevel level, LevelChunk chunk, int chunkX, int chunkZ, int minLayer, BitSet[] changed) {
         LevelLightEngine engine = level.getChunkSource().getLightEngine();
         LevelChunkSection[] sections = chunk.getSections();
