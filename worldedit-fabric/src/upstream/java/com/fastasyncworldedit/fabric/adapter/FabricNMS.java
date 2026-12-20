@@ -390,6 +390,12 @@ public final class FabricNMS {
     static void afterWrite(ServerLevel level, LevelChunk chunk, int chunkX, int chunkZ, int minLayer, BitSet[] changed) {
         LevelLightEngine engine = level.getChunkSource().getLightEngine();
         LevelChunkSection[] sections = chunk.getSections();
+        int count = 0;
+        for (BitSet bits : changed) {
+            count += bits == null ? 0 : bits.cardinality();
+        }
+        // many changed blocks: one whole-chunk relight is far cheaper than a light check per block
+        boolean relit = count >= RELIGHT_THRESHOLD && relightChunk(level, chunkX, chunkZ);
         for (int i = 0; i < changed.length; i++) {
             if (changed[i] == null || sections[i] == null) {
                 continue;
@@ -398,7 +404,9 @@ public final class FabricNMS {
             engine.updateSectionStatus(SectionPos.of(chunkX, layer, chunkZ), sections[i].hasOnlyAir());
             for (int idx = changed[i].nextSetBit(0); idx >= 0; idx = changed[i].nextSetBit(idx + 1)) {
                 BlockPos pos = new BlockPos((chunkX << 4) | (idx & 15), (layer << 4) | (idx >> 8), (chunkZ << 4) | ((idx >> 4) & 15));
-                engine.checkBlock(pos);
+                if (!relit) {
+                    engine.checkBlock(pos);
+                }
                 BlockState state = sections[i].getBlockState(idx & 15, idx >> 8, (idx >> 4) & 15);
                 BlockEntity blockEntity = chunk.getBlockEntities().get(pos);
                 if (blockEntity != null && !blockEntity.getType().isValid(state)) {
@@ -409,6 +417,64 @@ public final class FabricNMS {
                     ModCompat.blockEntityChanged(level, pos);
                 }
             }
+        }
+    }
+
+    private static final int RELIGHT_THRESHOLD = 4096;
+    // ScalableLux (Starlight) API, looked up by reflection: it is an optional mod
+    private static final Class<?> STARLIGHT_PROVIDER;
+    private static final java.lang.reflect.Method STARLIGHT_ENGINE;
+    private static final java.lang.reflect.Method STARLIGHT_SCHEDULE;
+    private static final java.lang.reflect.Method STARLIGHT_RELIGHT;
+
+    static {
+        Class<?> provider = null;
+        java.lang.reflect.Method engine = null;
+        java.lang.reflect.Method schedule = null;
+        java.lang.reflect.Method relight = null;
+        try {
+            provider = Class.forName("ca.spottedleaf.starlight.common.light.StarLightLightingProvider");
+            Class<?> iface = Class.forName("ca.spottedleaf.starlight.common.light.StarLightInterface");
+            engine = provider.getMethod("getLightEngine");
+            schedule = iface.getMethod("scheduleChunkLight", ChunkPos.class, Runnable.class);
+            relight = iface.getMethod("relightChunks", Set.class, java.util.function.Consumer.class, java.util.function.IntConsumer.class);
+        } catch (ReflectiveOperationException | LinkageError e) {
+            provider = null;
+        }
+        STARLIGHT_PROVIDER = provider;
+        STARLIGHT_ENGINE = engine;
+        STARLIGHT_SCHEDULE = schedule;
+        STARLIGHT_RELIGHT = relight;
+    }
+
+    /**
+     * Queue a full relight of the chunk as a ScalableLux light task, so it runs under ScalableLux's own area lock, then
+     * resend the chunk. False when ScalableLux is not the light engine: the caller checks each block instead.
+     */
+    static boolean relightChunk(ServerLevel level, int chunkX, int chunkZ) {
+        LevelLightEngine engine = level.getChunkSource().getLightEngine();
+        if (STARLIGHT_PROVIDER == null || !STARLIGHT_PROVIDER.isInstance(engine)) {
+            return false;
+        }
+        try {
+            Object starlight = STARLIGHT_ENGINE.invoke(engine);
+            ChunkPos pos = new ChunkPos(chunkX, chunkZ);
+            IntPair pair = new IntPair(chunkX, chunkZ);
+            java.util.function.Consumer<ChunkPos> resend = relit -> sendChunk(pair, level, chunkX, chunkZ);
+            java.util.function.IntConsumer done = n -> { };
+            Runnable task = () -> {
+                try {
+                    STARLIGHT_RELIGHT.invoke(starlight, Set.of(pos), resend, done);
+                } catch (ReflectiveOperationException e) {
+                    LOGGER.error("Failed to relight chunk {}, {}", chunkX, chunkZ, e);
+                }
+            };
+            STARLIGHT_SCHEDULE.invoke(starlight, pos, task);
+            level.getChunkSource().getLightEngine().tryScheduleUpdate();
+            return true;
+        } catch (ReflectiveOperationException e) {
+            LOGGER.error("ScalableLux relight unavailable, checking light per block", e);
+            return false;
         }
     }
 
