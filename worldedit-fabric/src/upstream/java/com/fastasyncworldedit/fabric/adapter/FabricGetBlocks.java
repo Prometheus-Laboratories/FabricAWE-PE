@@ -292,7 +292,7 @@ public class FabricGetBlocks extends AbstractFabricGetBlocks<ServerLevel, LevelC
 
     @Override
     public CompletableFuture<LevelChunk> ensureLoaded(ServerLevel nmsWorld) {
-        return FabricNMS.ensureLoaded(nmsWorld, chunkX, chunkZ);
+        return FabricNMS.loadForEdit(nmsWorld, chunkX, chunkZ);
     }
 
     @Override
