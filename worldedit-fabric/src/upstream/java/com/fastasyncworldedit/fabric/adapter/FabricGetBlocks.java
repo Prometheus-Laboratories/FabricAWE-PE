@@ -292,7 +292,8 @@ public class FabricGetBlocks extends AbstractFabricGetBlocks<ServerLevel, LevelC
 
     @Override
     public CompletableFuture<LevelChunk> ensureLoaded(ServerLevel nmsWorld) {
-        return FabricNMS.loadForEdit(nmsWorld, chunkX, chunkZ);
+        // only call() uses this: it writes, so hold the chunk until the write is finished
+        return FabricNMS.loadForEdit(nmsWorld, chunkX, chunkZ, true);
     }
 
     @Override
@@ -686,6 +687,11 @@ public class FabricGetBlocks extends AbstractFabricGetBlocks<ServerLevel, LevelC
                 });
             }
 
+            if (bitMask != 0) {
+                // mark it now, not in the server-thread task below: if the chunk unloads first, it is saved with the edit
+                FabricNMS.markUnsaved(nmsChunk);
+            }
+
             Runnable callback;
             if (bitMask == 0 && biomes == null && !lightUpdate) {
                 callback = null;
@@ -705,6 +711,8 @@ public class FabricGetBlocks extends AbstractFabricGetBlocks<ServerLevel, LevelC
                     }
                 };
             }
+            // last, after the light and save tasks: lets the chunk unload again
+            syncTasks.add(() -> FabricNMS.releaseWriteHold(serverLevel, chunkX, chunkZ));
             return handleCallFinalizer(syncTasks, callback, finalizer);
         }
     }
@@ -859,7 +867,7 @@ public class FabricGetBlocks extends AbstractFabricGetBlocks<ServerLevel, LevelC
                 levelChunk = this.levelChunk;
                 if (levelChunk == null) {
                     try {
-                        this.levelChunk = levelChunk = ensureLoaded(this.serverLevel).get();
+                        this.levelChunk = levelChunk = FabricNMS.loadForEdit(this.serverLevel, chunkX, chunkZ, false).get();
                     } catch (InterruptedException | ExecutionException e) {
                         LOGGER.error("Could not get chunk at {},{}", chunkX, chunkZ, e);
                         throw new FaweException(
