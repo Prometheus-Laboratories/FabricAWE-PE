@@ -418,9 +418,13 @@ public class FabricGetBlocks extends AbstractFabricGetBlocks<ServerLevel, LevelC
                 // this chunk GET when #updateGet is called. Future dords, please listen this time.
                 char[] tmp = set.load(layerNo);
                 BitSet changed = new BitSet(4096);
+                LevelChunkSection oldSection = levelChunkSections[getSectionIndex];
                 for (int i = 0; i < 4096; i++) {
                     if (tmp[i] != BlockTypesCache.ReservedIDs.__RESERVED__) {
-                        changed.set(i);
+                        BlockState old = oldSection == null ? net.minecraft.world.level.block.Blocks.AIR.defaultBlockState() : oldSection.getBlockState(i & 15, i >> 8, (i >> 4) & 15);
+                        if (FabricNMS.needsAfterWrite(old, FabricNMS.ordinalToState(tmp[i]))) {
+                            changed.set(i);
+                        }
                     }
                 }
                 lightChanges[getSectionIndex] = changed;
