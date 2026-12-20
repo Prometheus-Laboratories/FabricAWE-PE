@@ -22,7 +22,6 @@ package com.sk89q.worldedit.fabric;
 import com.google.common.collect.ImmutableList;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.context.StringRange;
@@ -72,7 +71,8 @@ public final class CommandWrapper {
 
         for (String alias : aliases.build()) {
             LiteralArgumentBuilder<CommandSourceStack> base = literal(alias).executes(commandRunner)
-                    .then(argument("args", StringArgumentType.greedyString())
+                    // 26.4 only accepts Minecraft's wrapped argument types, not raw Brigadier ones
+                    .then(argument("args", net.minecraft.commands.arguments.StringArgument.greedyString())
                             .suggests(CommandWrapper::suggest)
                             .executes(commandRunner));
             if (command.getCondition() != org.enginehub.piston.Command.Condition.TRUE) {
