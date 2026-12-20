@@ -687,10 +687,6 @@ public class FabricGetBlocks extends AbstractFabricGetBlocks<ServerLevel, LevelC
                 });
             }
 
-            if (bitMask != 0) {
-                // mark it now, not in the server-thread task below: if the chunk unloads first, it is saved with the edit
-                FabricNMS.markUnsaved(nmsChunk);
-            }
 
             Runnable callback;
             if (bitMask == 0 && biomes == null && !lightUpdate) {
