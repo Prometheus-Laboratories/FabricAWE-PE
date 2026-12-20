@@ -23,25 +23,18 @@ import com.google.common.collect.ImmutableList;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.mojang.brigadier.context.CommandContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import com.mojang.brigadier.context.StringRange;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.event.platform.CommandSuggestionEvent;
-import com.sk89q.worldedit.extension.platform.Actor;
 import com.sk89q.worldedit.internal.util.Substring;
 import net.minecraft.commands.CommandSourceStack;
-import org.enginehub.piston.inject.InjectedValueStore;
-import org.enginehub.piston.inject.Key;
-import org.enginehub.piston.inject.MapBackedValueStore;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Predicate;
 
 import static com.sk89q.worldedit.fabric.FabricAdapter.adaptCommandSource;
 import static net.minecraft.commands.Commands.argument;
@@ -73,28 +66,19 @@ public final class CommandWrapper {
             LiteralArgumentBuilder<CommandSourceStack> base = literal(alias).executes(commandRunner)
                     // 26.4 only accepts Minecraft's wrapped argument types, not raw Brigadier ones
                     .then(argument("args", net.minecraft.commands.arguments.StringArgument.greedyString())
-                            .suggests(CommandWrapper::suggest)
+                            // and only vanilla suggestion and permission types: WorldEdit's own permission check
+                            // can't be a requires() here, so it runs when the command runs (CommandParser) instead
+                            .suggests(SuggestionProviders.serverOnly((server, context, builder) ->
+                                    context.getSource() instanceof CommandSourceStack source
+                                            ? suggest(source, builder) : builder.buildFuture()))
                             .executes(commandRunner));
-            if (command.getCondition() != org.enginehub.piston.Command.Condition.TRUE) {
-                base.requires(requirementsFor(command));
-            }
             dispatcher.register(base);
         }
     }
 
-    private static Predicate<CommandSourceStack> requirementsFor(org.enginehub.piston.Command mapping) {
-        return ctx -> {
-            InjectedValueStore store = MapBackedValueStore.create();
-            final Actor actor = FabricAdapter.adaptCommandSource(ctx);
-            store.injectValue(Key.of(Actor.class), context -> Optional.of(actor));
-            return mapping.getCondition().satisfied(store);
-        };
-    }
-
-    private static CompletableFuture<Suggestions> suggest(CommandContext<CommandSourceStack> context,
-            SuggestionsBuilder builder) throws CommandSyntaxException {
+    private static CompletableFuture<Suggestions> suggest(CommandSourceStack source, SuggestionsBuilder builder) {
         CommandSuggestionEvent event = new CommandSuggestionEvent(
-                FabricAdapter.adaptCommandSource(context.getSource()),
+                FabricAdapter.adaptCommandSource(source),
                 builder.getInput()
         );
         WorldEdit.getInstance().getEventBus().post(event);
