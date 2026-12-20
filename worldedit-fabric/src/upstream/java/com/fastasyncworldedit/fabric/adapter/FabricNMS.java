@@ -437,6 +437,34 @@ public final class FabricNMS {
         level.getChunkSource().addRegionTicket(EDIT_TICKET, pos, 0, pos);
     }
 
+    /**
+     * The chunk an edit reads and writes, loaded and holding a fresh edit ticket. A chunk loaded earlier (the preload)
+     * can lose its 15 s ticket during a long edit and unload, and writes into it are lost; taking the ticket and the
+     * chunk in one server-thread task means it cannot unload in between.
+     */
+    static CompletableFuture<LevelChunk> loadForEdit(ServerLevel level, int chunkX, int chunkZ) {
+        Supplier<LevelChunk> ticketAndGet = () -> {
+            addEditTicket(level, chunkX, chunkZ);
+            return level.getChunkSource().getChunkNow(chunkX, chunkZ);
+        };
+        if (Fawe.isMainThread()) {
+            LevelChunk chunk = ticketAndGet.get();
+            return CompletableFuture.completedFuture(chunk != null ? chunk : level.getChunk(chunkX, chunkZ));
+        }
+        for (int attempt = 0; attempt < 3; attempt++) {
+            LevelChunk chunk = onServerThread(level, ticketAndGet);
+            if (chunk != null) {
+                return CompletableFuture.completedFuture(chunk);
+            }
+            ensureLoaded(level, chunkX, chunkZ).exceptionally(failure -> null).join();
+        }
+        // the parallel load kept failing: load it the blocking way rather than skip the chunk
+        return CompletableFuture.completedFuture(onServerThread(level, () -> {
+            addEditTicket(level, chunkX, chunkZ);
+            return level.getChunk(chunkX, chunkZ);
+        }));
+    }
+
     public static CompletableFuture<LevelChunk> ensureLoaded(ServerLevel level, int chunkX, int chunkZ) {
         // getChunkNow returns null off the server thread, so read the holder's full-chunk future instead
         ChunkHolder holder = level.getChunkSource().chunkMap.getVisibleChunkIfPresent(ChunkPos.asLong(chunkX, chunkZ));
