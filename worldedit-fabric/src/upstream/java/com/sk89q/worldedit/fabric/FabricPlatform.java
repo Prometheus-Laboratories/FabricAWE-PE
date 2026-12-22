@@ -235,6 +235,15 @@ class FabricPlatform extends AbstractPlatform implements MultiUserPlatform {
     }
 
     @Override
+    public com.fastasyncworldedit.core.extent.processor.PlacementStateProcessor getPlatformPlacementProcessor(
+            com.sk89q.worldedit.extent.Extent extent,
+            com.sk89q.worldedit.function.mask.BlockTypeMask mask,
+            @javax.annotation.Nullable com.sk89q.worldedit.regions.Region region
+    ) {
+        return new com.fastasyncworldedit.fabric.adapter.FabricPlacementStateProcessor(extent, mask, region);
+    }
+
+    @Override
     public RelighterFactory getRelighterFactory() {
         return (relightMode, world, queue) -> new NMSRelighter(queue, relightMode);
     }
