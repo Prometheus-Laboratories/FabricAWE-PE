@@ -3,8 +3,8 @@
     "id": "worldedit",
     "version": "${version}",
 
-    "name": "WorldEdit",
-    "description": "WorldEdit is an easy-to-use in-game world editor for Minecraft, supporting both single- and multi-player.",
+    "name": "FabricAsyncWorldEdit Prometheus Edition",
+    "description": "FastAsyncWorldEdit for Fabric, Prometheus Edition: a fast in-game world editor built on WorldEdit.",
     "authors": [
         "EngineHub"
     ],

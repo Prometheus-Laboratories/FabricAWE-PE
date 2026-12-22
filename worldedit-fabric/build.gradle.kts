@@ -109,7 +109,7 @@ dependencies {
 }
 
 configure<BasePluginExtension> {
-    archivesName.set("${project.name}-mc${libs.fabric.minecraft.get().version}")
+    archivesName.set("FabricAsyncWorldEdit-PrometheusEdition-mc${libs.fabric.minecraft.get().version}")
 }
 
 plugins.withId("maven-publish") {
