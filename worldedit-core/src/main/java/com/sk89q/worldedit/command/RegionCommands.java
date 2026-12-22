@@ -26,6 +26,7 @@ import com.fastasyncworldedit.core.configuration.Settings;
 import com.fastasyncworldedit.core.extent.processor.lighting.RelightMode;
 import com.fastasyncworldedit.core.limit.FaweLimit;
 import com.fastasyncworldedit.core.util.MaskTraverser;
+import com.fastasyncworldedit.core.util.RegionScaler;
 import com.sk89q.jnbt.CompoundTag;
 import com.sk89q.worldedit.EditSession;
 import com.sk89q.worldedit.LocalSession;
@@ -67,6 +68,7 @@ import com.sk89q.worldedit.regions.CuboidRegion;
 import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.regions.RegionOperationException;
 import com.sk89q.worldedit.regions.Regions;
+import com.sk89q.worldedit.regions.selector.CuboidRegionSelector;
 import com.sk89q.worldedit.util.Location;
 import com.sk89q.worldedit.util.formatting.text.TextComponent;
 import com.sk89q.worldedit.world.RegenOptions;
@@ -632,6 +634,82 @@ public class RegionCommands {
         int affected = editSession.fall(region, !notFullHeight, replace);
         actor.print(Caption.of("fawe.worldedit.visitor.visitor.block", affected));
     }
+
+    //FAWE_PE start - //scale
+    @Command(
+            name = "/scale",
+            desc = "Scale the contents of a cuboid selection"
+    )
+    @CommandPermissions("worldedit.region.scale")
+    @Preload(Preload.PreloadCheck.PRELOAD)
+    @Confirm(Confirm.Processor.REGION)
+    @SynchronousSettingExpected
+    @Logging(REGION)
+    public int scale(
+            Actor actor, World world, EditSession editSession, LocalSession session,
+            @Selection Region region,
+            @Arg(desc = "Scale factor for all axes, or one each for x y z (e.g. 2, 0.5, 2 2 3)", variable = true)
+                    List<String> factors,
+            @Switch(name = 'u', desc = "Uniform: spread the size change on every side instead of towards where you look")
+                    boolean uniform
+    ) throws WorldEditException {
+        checkCommandArgument(region instanceof CuboidRegion, "//scale needs a cuboid selection (//sel cuboid)");
+        checkCommandArgument(factors.size() == 1 || factors.size() == 3, "Give one factor, or three: x y z");
+        double[] scale = new double[3];
+        for (int i = 0; i < 3; i++) {
+            String factor = factors.get(factors.size() == 1 ? 0 : i);
+            try {
+                scale[i] = Double.parseDouble(factor);
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("Not a number: " + factor);
+            }
+            checkCommandArgument(scale[i] > 0 && Double.isFinite(scale[i]), "Scale factors must be above 0");
+        }
+
+        // grow towards where the player looks; up unless looking steeply down
+        int growX = 1;
+        int growY = 1;
+        int growZ = 1;
+        if (!uniform && actor instanceof Player player) {
+            Location location = player.getLocation();
+            Vector3 look = location.getDirection();
+            growX = look.x() < 0 ? -1 : 1;
+            growZ = look.z() < 0 ? -1 : 1;
+            growY = location.getPitch() > 67.5 ? -1 : 1;
+        } else if (uniform) {
+            growX = growY = growZ = 0;
+        }
+
+        BlockVector3 min = region.getMinimumPoint();
+        BlockVector3 size = region.getMaximumPoint().subtract(min).add(1, 1, 1);
+        BlockVector3 newSize = BlockVector3.at(
+                RegionScaler.scaledLength(size.x(), scale[0]),
+                RegionScaler.scaledLength(size.y(), scale[1]),
+                RegionScaler.scaledLength(size.z(), scale[2])
+        );
+        BlockVector3 newMin = BlockVector3.at(
+                RegionScaler.scaledMin(min.x(), size.x(), newSize.x(), growX),
+                RegionScaler.scaledMin(min.y(), size.y(), newSize.y(), growY),
+                RegionScaler.scaledMin(min.z(), size.z(), newSize.z(), growZ)
+        );
+        BlockVector3 newMax = newMin.add(newSize).subtract(1, 1, 1);
+        checkCommandArgument(
+                newMin.y() >= world.getMinY() && newMax.y() <= world.getMaxY(),
+                "The scaled build would leave the world's height limits"
+        );
+
+        RegionScaler.scale(editSession, (CuboidRegion) region, newMin, newSize);
+
+        session.setRegionSelector(world, new CuboidRegionSelector(world, newMin, newMax));
+        session.getRegionSelector(world).explainRegionAdjust(actor, session);
+        actor.print(Caption.of("fawe.worldedit.scale.scaled",
+                TextComponent.of(size.x() + "x" + size.y() + "x" + size.z()),
+                TextComponent.of(newSize.x() + "x" + newSize.y() + "x" + newSize.z()),
+                TextComponent.of(editSession.getBlockChangeCount())
+        ));
+        return editSession.getBlockChangeCount();
+    }
+    //FAWE_PE end
 
     @Command(
             name = "/stack",
